@@ -5,11 +5,11 @@
 
 基于 SolidJS + TypeScript + Vite，直接调用 qBittorrent Web API v2，兼容 qBittorrent 4.6 – 5.x。
 
-![种子列表](docs/screenshots/torrents.jpg)
+![种子列表（浅色）](docs/screenshots/torrents.png)
 
-| 暗色主题 | 手机 |
-|---|---|
-| ![暗色主题](docs/screenshots/torrents-dark.jpg) | ![手机布局](docs/screenshots/mobile-dark.jpg) |
+![种子列表（深色）](docs/screenshots/torrents-dark.png)
+
+<p align="center"><img src="docs/screenshots/mobile-dark.png" alt="手机布局" width="320"></p>
 
 ## 功能
 
@@ -70,6 +70,12 @@ pnpm build
 
 ```bash
 pnpm package
+```
+
+用模拟数据重新生成 README 截图（需要先运行 `pnpm dev:mock`，使用本机的 Chrome）：
+
+```bash
+pnpm screenshots http://localhost:5173
 ```
 
 架构、各模块的约定和界面规范见 [docs/DESIGN.md](docs/DESIGN.md)。
