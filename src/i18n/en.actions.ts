@@ -6,7 +6,7 @@ export const enActions: Record<keyof typeof zhActions, string> = {
   'actions.stop': 'Stop',
   'actions.force_start': 'Force start',
   'actions.delete': 'Remove…',
-  'actions.set_location': 'Set location…',
+  'actions.set_location': 'Set location',
   'actions.rename': 'Rename…',
   'actions.set_category': 'Set category…',
   'actions.set_tags': 'Set tags…',
@@ -113,6 +113,7 @@ export const enActions: Record<keyof typeof zhActions, string> = {
   // Location, rename
   'actions.location_title': 'Set location',
   'actions.location': 'New location',
+  'actions.location_custom': 'Custom…',
   'actions.location_auto_note': 'Torrents under automatic management will switch to manual.',
   'actions.rename_title': 'Rename torrent',
 

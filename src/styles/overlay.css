@@ -158,6 +158,11 @@
 .menu-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .menu-key { margin-left: 16px; color: var(--t3); font-size: 12px; }
 .menu-sep { height: 1px; margin: 4px 0; background: var(--line2); }
+/* An item with a submenu: an arrow where a shortcut would be, and its tint kept while the submenu is open. */
+.menu-arrow { margin-left: 16px; margin-right: -4px; display: inline-flex; color: var(--t3); }
+.menu-item.open { background: var(--hover); }
+/* A submenu lists folders and the like: wider than a menu, so a path's end still shows. */
+.menu-sub { max-width: min(480px, calc(100vw - 8px)); }
 
 /* Toast */
 .toasts {

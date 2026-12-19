@@ -5,7 +5,7 @@ export const zhActions = {
   'actions.stop': '停止',
   'actions.force_start': '强制开始',
   'actions.delete': '删除…',
-  'actions.set_location': '设置保存位置…',
+  'actions.set_location': '设置保存位置',
   'actions.rename': '重命名…',
   'actions.set_category': '设置分类…',
   'actions.set_tags': '设置标签…',
@@ -112,6 +112,7 @@ export const zhActions = {
   // Location, rename
   'actions.location_title': '设置保存位置',
   'actions.location': '新位置',
+  'actions.location_custom': '自定义…',
   'actions.location_auto_note': '启用了自动管理的种子将改为手动管理。',
   'actions.rename_title': '重命名种子',
 

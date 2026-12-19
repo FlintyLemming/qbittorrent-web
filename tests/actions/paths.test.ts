@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseName, categorySavePath, completions, isAbsolute, joinPath, rememberPath, sepOf, splitForCompletion } from '~/lib/paths'
+import { baseName, categorySavePath, completions, isAbsolute, joinPath, otherSavePaths, rememberPath, sepOf, splitForCompletion } from '~/lib/paths'
 
 describe('server paths', () => {
   it('reads the separator from the path itself', () => {
@@ -48,5 +48,16 @@ describe('server paths', () => {
     expect(categorySavePath({ name: 'tv/hd', savePath: '' }, '/dl')).toBe('/dl/tv/hd')
     expect(categorySavePath({ name: 'tv', savePath: 'shows' }, '/dl')).toBe('/dl/shows')
     expect(categorySavePath({ name: 'tv', savePath: '/mnt/tv' }, '/dl')).toBe('/mnt/tv')
+  })
+
+  it('lists the other save paths once each, A–Z', () => {
+    expect(otherSavePaths(['/dl/tv', '/dl/Movies', '/dl/tv/', '', '/dl/movies 10', '/dl/movies 9'], ['/dl/tv', '/dl/tv/'])).toEqual([
+      '/dl/Movies', '/dl/movies 9', '/dl/movies 10',
+    ])
+    expect(otherSavePaths(['/a', '/b'], ['/a', '/b'])).toEqual(['/a', '/b']) // a mixed selection leaves none out
+    expect(otherSavePaths(['/a', '/b'])).toEqual(['/a', '/b'])
+    expect(otherSavePaths(['/a/', '/b'], ['/a'])).toEqual(['/b'])
+    // Roots keep their separator.
+    expect(otherSavePaths(['/', 'D:\\', 'D:\\dl\\'], ['E:\\'])).toEqual(['/', 'D:\\', 'D:\\dl'])
   })
 })

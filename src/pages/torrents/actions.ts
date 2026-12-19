@@ -12,6 +12,7 @@ import { apiAtLeast } from '~/api/version'
 import { t } from '~/i18n'
 import { copyText } from '~/lib/copytext'
 import { reportError } from '~/lib/errors'
+import { otherSavePaths } from '~/lib/paths'
 import { splitTagInput, tagList as torrentTags, validTagName } from '~/lib/torrent'
 import { pref } from '~/state/qbprefs'
 import { subcategoriesOn, sync, syncNow, torrentByHash } from '~/state/sync'
@@ -20,6 +21,7 @@ import type { MenuItem } from '~/ui/Menu'
 import { toast } from '~/ui/Toast'
 import { act } from './dialogs/errors'
 import { commonValue, limitsModeOf, shareActionOf, shareFormOf } from './dialogs/limits'
+import { pushRecentPath } from './dialogs/recent'
 import { hasMetadata, selectionFlags, toggleTargets } from './dialogs/selection'
 
 export interface AddDialogInput {
@@ -112,6 +114,31 @@ export async function openLocationDialog(hashes: string[]): Promise<void> {
     submit: (path) => torrentsApi.setLocation(ids, path).then(() => {}),
   })
   if (ok) await syncNow()
+}
+
+/** Moves the torrents' files to `path` at once (a folder of the location submenu); as the dialog, it becomes a recent path. */
+export async function moveTorrents(hashes: string[], path: string): Promise<void> {
+  const list = live(hashes)
+  if (!list.length) return
+  if (await act(() => torrentsApi.setLocation(hashesOf(list), path))) pushRecentPath(path)
+}
+
+/**
+ * The location submenu: every other folder the list's torrents are saved in (the selection's own left out when it has
+ * one), then 自定义… for the dialog.
+ */
+export function locationMenu(hashes: string[]): MenuItem[] {
+  const list = live(hashes)
+  const ids = hashesOf(list)
+  const folders = otherSavePaths(
+    Object.values(sync.torrents).map((x) => x.save_path ?? ''),
+    list.map((x) => x.save_path ?? ''),
+  )
+  return [
+    ...folders.map((p): MenuItem => ({ id: `location:${p}`, label: p, icon: 'folder', onSelect: () => void moveTorrents(ids, p) })),
+    ...(folders.length ? [SEP] : []),
+    { id: 'location_custom', label: t('actions.location_custom'), icon: 'edit', onSelect: () => void openLocationDialog(ids) },
+  ]
 }
 
 /** Renames one torrent (its name in qBittorrent, not its files). */
@@ -348,7 +375,7 @@ export function torrentMenu(hashes: string[]): MenuItem[] {
     SEP,
     { id: 'delete', label: t('actions.delete'), icon: 'delete', danger: true, shortcut: 'Del', onSelect: () => void confirmDelete(ids) },
     SEP,
-    { id: 'location', label: t('actions.set_location'), icon: 'move', onSelect: () => void openLocationDialog(ids) },
+    { id: 'location', label: t('actions.set_location'), icon: 'move', submenu: locationMenu(ids) },
     { id: 'rename', label: t('actions.rename'), icon: 'edit', shortcut: 'F2', disabled: !single, onSelect: () => void openRenameDialog(ids[0]!) },
     { id: 'category', label: t('actions.set_category'), icon: 'folder', onSelect: () => void openSetCategoryDialog(ids) },
     { id: 'tags', label: t('actions.set_tags'), icon: 'tag', onSelect: () => void openTagsDialog(ids) },

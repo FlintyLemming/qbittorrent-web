@@ -6,6 +6,7 @@ const m = vi.hoisted(() => {
   const names = [
     'start', 'stop', 'remove', 'setForceStart', 'setAutoManagement', 'toggleSequentialDownload', 'toggleFirstLastPiecePrio',
     'setSuperSeeding', 'recheck', 'reannounce', 'topPrio', 'increasePrio', 'decreasePrio', 'bottomPrio', 'exportTorrent',
+    'setLocation',
   ]
   return {
     api: Object.fromEntries(names.map((n) => [n, vi.fn(async () => 'Ok.')])) as Record<string, Mock>,
@@ -208,5 +209,31 @@ describe('torrentMenu', () => {
     await startTorrents(['b'])
     expect(m.toast.error).toHaveBeenCalledTimes(1)
     expect(m.syncNow).not.toHaveBeenCalled()
+  })
+
+  it("offers the other torrents' folders to move to, then 自定义…", () => {
+    m.state.torrents = {
+      a: tor('a', { save_path: '/dl/tv' }),
+      b: tor('b', { save_path: '/dl/tv/' }),
+      c: tor('c', { save_path: '/dl/movies' }),
+      d: tor('d', { save_path: '/mnt/archive' }),
+    }
+    const sub = (hashes: string[]) => ids(item(torrentMenu(hashes), 'location')!.submenu!)
+    expect(item(torrentMenu(['a']), 'location')?.onSelect).toBeUndefined()
+    expect(sub(['a', 'b'])).toEqual(['location:/dl/movies', 'location:/mnt/archive', '—', 'location_custom'])
+    // A selection in several folders may go to any of them.
+    expect(sub(['a', 'c'])).toEqual(['location:/dl/movies', 'location:/dl/tv', 'location:/mnt/archive', '—', 'location_custom'])
+    // All in one folder: only 自定义….
+    m.state.torrents = { a: tor('a', { save_path: '/dl' }) }
+    expect(sub(['a'])).toEqual(['location_custom'])
+  })
+
+  it('moves to a folder of the submenu at once', async () => {
+    m.state.torrents = { a: tor('a', { save_path: '/dl/tv' }), b: tor('b', { save_path: '/dl/movies' }) }
+    const sub = item(torrentMenu(['a']), 'location')!.submenu!
+    item(sub, 'location:/dl/movies')!.onSelect!()
+    await flush()
+    expect(m.api.setLocation).toHaveBeenCalledWith(['a'], '/dl/movies')
+    expect(m.syncNow).toHaveBeenCalled()
   })
 })

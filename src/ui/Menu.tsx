@@ -18,8 +18,13 @@ export type MenuItem =
       /** An option that is on or off (menuitemcheckbox), or one of a set when `radio` (menuitemradio); on shows a check. */
       checked?: boolean
       radio?: boolean
-      /** Optional only for `info` rows, which cannot be chosen. */
+      /** Optional only for `info` rows, which cannot be chosen, and for an item with a `submenu`. */
       onSelect?: () => void
+      /**
+       * Items that open beside this one (one level deep: theirs are ignored): on hover, a click, → or Enter, and ← or
+       * Escape goes back. A sheet has no room beside it: there the item opens them as a sheet of their own.
+       */
+      submenu?: MenuItem[]
     }
   | { separator: true }
 
@@ -45,25 +50,75 @@ type MenuOpts = {
   keyboard?: boolean
 }
 
+/** The indexes of the items that can be chosen (not separators, info rows or disabled ones). */
+const choosable = (items: readonly MenuItem[]): number[] =>
+  items.flatMap((it, i) => ('separator' in it || it.disabled || it.info ? [] : [i]))
+
+/** The next (or previous) of `idx` after `at`, wrapping; the first (or last) when `at` is none of them. */
+function step(idx: readonly number[], at: number, dir: 1 | -1): number {
+  if (!idx.length) return -1
+  const k = idx.indexOf(at)
+  return idx[k < 0 ? (dir > 0 ? 0 : idx.length - 1) : (k + dir + idx.length) % idx.length]!
+}
+
+/** How long the pointer may cross other items on its way into an open submenu before it closes (or another opens). */
+const SUBMENU_GRACE_MS = 300
+
 function MenuView(props: MenuOpts & { x: number; y: number; items: MenuItem[]; opener: HTMLElement | null }) {
   const uid = createUniqueId()
   const [pos, setPos] = createSignal({ x: props.x, y: props.y })
-  const enabled = () => props.items.flatMap((it, i) => ('separator' in it || it.disabled || it.info ? [] : [i]))
+  const enabled = () => choosable(props.items)
   const [active, setActive] = createSignal(props.keyboard ? (enabled()[0] ?? -1) : -1)
   // Keys drive the highlight: it gets a ring the mouse's hover tint does not need.
   const [kbd, setKbd] = createSignal(!!props.keyboard)
+  // The open submenu: the index of its item (-1 for none), its highlighted item, and whether the keys move in it.
+  const [sub, setSub] = createSignal(-1)
+  const [subActive, setSubActive] = createSignal(-1)
+  const [inSub, setInSub] = createSignal(false)
+  const entryAt = (items: readonly MenuItem[], i: number): Entry | undefined => {
+    const it = items[i]
+    return it && !('separator' in it) ? it : undefined
+  }
+  const subItems = (): MenuItem[] => entryAt(props.items, sub())?.submenu ?? []
+  const rows: HTMLElement[] = []
   let el!: HTMLDivElement
   let scrim: HTMLDivElement | undefined
 
-  const move = (dir: 1 | -1) => {
-    const idx = enabled()
-    if (!idx.length) return
-    const at = idx.indexOf(active())
-    const next = at < 0 ? (dir > 0 ? 0 : idx.length - 1) : (at + dir + idx.length) % idx.length
-    setActive(idx[next]!)
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined
+  const cancelHover = () => {
+    clearTimeout(hoverTimer)
+    hoverTimer = undefined
   }
-  const select = (it: Entry) => {
+  const afterHover = (run: () => void) => {
+    cancelHover()
+    hoverTimer = setTimeout(run, SUBMENU_GRACE_MS)
+  }
+  onCleanup(cancelHover)
+
+  /** Opens item i's submenu; `focus` (from the keyboard) moves the keys into it, its first item highlighted. */
+  const openSub = (i: number, focus: boolean) => {
+    cancelHover()
+    setActive(i)
+    setSub(i)
+    setInSub(focus)
+    setSubActive(focus ? (choosable(subItems())[0] ?? -1) : -1)
+  }
+  const closeSub = () => {
+    cancelHover()
+    setSub(-1)
+    setSubActive(-1)
+    setInSub(false)
+  }
+
+  const select = (it: Entry, i: number) => {
     if (it.disabled || it.info) return
+    if (it.submenu) {
+      if (!props.sheet) return openSub(i, true)
+      const items = it.submenu
+      closeMenu()
+      openSheet(items, it.label)
+      return
+    }
     closeMenu()
     it.onSelect?.()
   }
@@ -85,6 +140,7 @@ function MenuView(props: MenuOpts & { x: number; y: number; items: MenuItem[]; o
       closeMenu()
       if ((e as PointerEvent).pointerType === 'touch' || trigger?.contains(e.target as Node)) swallowClick()
     }
+    // The submenu sits inside the menu's element: scrolling either keeps the menu up.
     const scroll = (e: Event) => {
       if (!el.contains(e.target as Node)) closeMenu()
     }
@@ -108,25 +164,180 @@ function MenuView(props: MenuOpts & { x: number; y: number; items: MenuItem[]; o
   })
 
   const onKeyDown = (e: KeyboardEvent) => {
-    const idx = enabled()
     if (e.key !== 'Tab') setKbd(true)
-    switch (e.key) {
-      case 'ArrowDown': move(1); break
-      case 'ArrowUp': move(-1); break
-      case 'Home': if (idx.length) setActive(idx[0]!); break
-      case 'End': if (idx.length) setActive(idx[idx.length - 1]!); break
-      case 'Enter':
-      case ' ': {
-        const it = props.items[active()]
-        if (it && !('separator' in it)) select(it)
-        break
+    if (inSub()) {
+      const idx = choosable(subItems())
+      switch (e.key) {
+        case 'ArrowDown': setSubActive(step(idx, subActive(), 1)); break
+        case 'ArrowUp': setSubActive(step(idx, subActive(), -1)); break
+        case 'Home': if (idx.length) setSubActive(idx[0]!); break
+        case 'End': if (idx.length) setSubActive(idx[idx.length - 1]!); break
+        case 'Enter':
+        case ' ': {
+          const it = entryAt(subItems(), subActive())
+          if (it && !it.submenu) select(it, subActive())
+          break
+        }
+        case 'ArrowLeft':
+        case 'Escape': closeSub(); break
+        case 'Tab': closeMenu(); return
+        default: return
       }
-      case 'Escape': closeMenu(); break
-      case 'Tab': closeMenu(); return
-      default: return
+    } else {
+      const idx = enabled()
+      switch (e.key) {
+        case 'ArrowDown': closeSub(); setActive(step(idx, active(), 1)); break
+        case 'ArrowUp': closeSub(); setActive(step(idx, active(), -1)); break
+        case 'Home': closeSub(); if (idx.length) setActive(idx[0]!); break
+        case 'End': closeSub(); if (idx.length) setActive(idx[idx.length - 1]!); break
+        case 'ArrowRight': {
+          const it = entryAt(props.items, active())
+          if (it?.submenu && !it.disabled) select(it, active())
+          break
+        }
+        case 'Enter':
+        case ' ': {
+          const it = entryAt(props.items, active())
+          if (it) select(it, active())
+          break
+        }
+        case 'Escape': closeMenu(); break
+        case 'Tab': closeMenu(); return
+        default: return
+      }
     }
     e.preventDefault()
     e.stopPropagation()
+  }
+
+  /** The pointer on item i of the menu: it opens its submenu, or, after a grace, closes the open one. */
+  const hoverItem = (i: number, it: Entry) => {
+    setKbd(false)
+    setInSub(false)
+    setSubActive(-1)
+    if (!it.disabled) setActive(i)
+    if (i === sub()) return cancelHover()
+    if (it.submenu && !it.disabled) {
+      if (sub() < 0) openSub(i, false)
+      else afterHover(() => openSub(i, false))
+    } else if (sub() >= 0) afterHover(closeSub)
+  }
+  /** The pointer on item j of the open submenu: the keys follow it there. */
+  const hoverSubItem = (j: number, it: Entry) => {
+    cancelHover()
+    setKbd(false)
+    setActive(sub())
+    setInSub(true)
+    if (!it.disabled) setSubActive(j)
+  }
+
+  const itemId = (level: 0 | 1, i: number) => (level ? `${uid}-s${i}` : `${uid}-${i}`)
+
+  const row = (items: () => MenuItem[], level: 0 | 1) => (
+    <For each={items()}>
+      {(it, i) =>
+        'separator' in it ? (
+          <div class="menu-sep" role="separator" />
+        ) : it.info ? (
+          <div
+            id={itemId(level, i())}
+            class="menu-item menu-info"
+            classList={{ danger: it.danger }}
+            role="menuitem"
+            aria-disabled="true"
+          >
+            <Show when={it.icon}>
+              {(n) => (
+                <span class="menu-ico">
+                  <Icon name={n()} size={14} />
+                </span>
+              )}
+            </Show>
+            <span class="menu-label">{it.label}</span>
+          </div>
+        ) : (
+          <button
+            ref={(b) => {
+              if (!level) rows[i()] = b
+            }}
+            type="button"
+            tabindex="-1"
+            id={itemId(level, i())}
+            class="menu-item"
+            classList={{
+              active: level ? inSub() && subActive() === i() : active() === i(),
+              open: !level && sub() === i(),
+              danger: it.danger,
+              disabled: it.disabled,
+            }}
+            role={it.checked === undefined ? 'menuitem' : it.radio ? 'menuitemradio' : 'menuitemcheckbox'}
+            aria-checked={it.checked}
+            aria-disabled={it.disabled ? 'true' : undefined}
+            aria-haspopup={it.submenu ? 'menu' : undefined}
+            aria-expanded={it.submenu && !props.sheet ? sub() === i() : undefined}
+            aria-controls={it.submenu && sub() === i() ? `${uid}-sub` : undefined}
+            onPointerEnter={(e) => {
+              if (e.pointerType !== 'mouse') return
+              if (level) hoverSubItem(i(), it)
+              else hoverItem(i(), it)
+            }}
+            onClick={() => {
+              // A click on an open submenu's item keeps it open (hovering opened it): the keys stay in the menu.
+              if (it.submenu && !props.sheet) return it.disabled || sub() === i() ? undefined : openSub(i(), false)
+              select(it, i())
+            }}
+          >
+            <span class="menu-ico">
+              <Show when={it.icon ?? (it.checked ? 'check' : undefined)}>{(n) => <Icon name={n()} size={14} />}</Show>
+            </span>
+            <span class="menu-label">{it.label}</span>
+            <Show when={it.shortcut && !it.submenu}>
+              <span class="menu-key">{it.shortcut}</span>
+            </Show>
+            <Show when={it.submenu}>
+              <span class="menu-arrow" aria-hidden="true">
+                <Icon name="chevron-right" size={12} />
+              </span>
+            </Show>
+          </button>
+        )
+      }
+    </For>
+  )
+
+  /** The open submenu, beside its item: right of the menu, or left of it when the screen ends first. */
+  const SubMenu = (p: { index: number; label: string }) => {
+    let subEl!: HTMLDivElement
+    const [at, setAt] = createSignal<{ x: number; y: number } | null>(null)
+    onMount(() => {
+      const box = el.getBoundingClientRect()
+      const r = rows[p.index]?.getBoundingClientRect() ?? box
+      const w = subEl.offsetWidth
+      const h = subEl.offsetHeight
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      // Overlapping the menu's border by 2px; its first item level with the one that opened it (4px padding + 1px border).
+      const right = box.right - 2
+      const x = right + w <= vw - 4 ? right : box.left - w + 2
+      setAt(clampMenuPosition(x, r.top - 5, w, h, vw, vh))
+    })
+    return (
+      <div
+        ref={subEl}
+        id={`${uid}-sub`}
+        class="menu menu-sub"
+        role="menu"
+        aria-label={p.label}
+        style={{ left: `${at()?.x ?? 0}px`, top: `${at()?.y ?? 0}px`, visibility: at() ? undefined : 'hidden' }}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'mouse') return
+          cancelHover()
+          setActive(p.index)
+        }}
+      >
+        {row(subItems, 1)}
+      </div>
+    )
   }
 
   const menu = (
@@ -136,61 +347,21 @@ function MenuView(props: MenuOpts & { x: number; y: number; items: MenuItem[]; o
       classList={{ sheet: !!props.sheet, kbd: kbd() }}
       role="menu"
       aria-label={props.label}
-      aria-activedescendant={active() >= 0 ? `${uid}-${active()}` : undefined}
+      aria-activedescendant={
+        inSub() && subActive() >= 0 ? itemId(1, subActive()) : active() >= 0 ? itemId(0, active()) : undefined
+      }
       tabindex="-1"
       style={props.sheet ? undefined : { left: `${pos().x}px`, top: `${pos().y}px` }}
       onKeyDown={onKeyDown}
+      onScroll={(e) => {
+        if (e.target === el) closeSub() // the submenu would stay where its item was
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <For each={props.items}>
-        {(it, i) =>
-          'separator' in it ? (
-            <div class="menu-sep" role="separator" />
-          ) : it.info ? (
-            <div
-              id={`${uid}-${i()}`}
-              class="menu-item menu-info"
-              classList={{ danger: it.danger }}
-              role="menuitem"
-              aria-disabled="true"
-            >
-              <Show when={it.icon}>
-                {(n) => (
-                  <span class="menu-ico">
-                    <Icon name={n()} size={14} />
-                  </span>
-                )}
-              </Show>
-              <span class="menu-label">{it.label}</span>
-            </div>
-          ) : (
-            <button
-              type="button"
-              tabindex="-1"
-              id={`${uid}-${i()}`}
-              class="menu-item"
-              classList={{ active: active() === i(), danger: it.danger, disabled: it.disabled }}
-              role={it.checked === undefined ? 'menuitem' : it.radio ? 'menuitemradio' : 'menuitemcheckbox'}
-              aria-checked={it.checked}
-              aria-disabled={it.disabled ? 'true' : undefined}
-              onPointerEnter={(e) => {
-                if (e.pointerType !== 'mouse' || it.disabled) return
-                setKbd(false)
-                setActive(i())
-              }}
-              onClick={() => select(it)}
-            >
-              <span class="menu-ico">
-                <Show when={it.icon ?? (it.checked ? 'check' : undefined)}>{(n) => <Icon name={n()} size={14} />}</Show>
-              </span>
-              <span class="menu-label">{it.label}</span>
-              <Show when={it.shortcut}>
-                <span class="menu-key">{it.shortcut}</span>
-              </Show>
-            </button>
-          )
-        }
-      </For>
+      {row(() => props.items, 0)}
+      <Show when={props.sheet ? undefined : entryAt(props.items, sub())} keyed>
+        {(parent) => <SubMenu index={sub()} label={parent.label} />}
+      </Show>
     </div>
   )
   if (!props.sheet) return menu

@@ -69,3 +69,24 @@ export function categorySavePath(category: Pick<Category, 'name' | 'savePath'> |
   const own = category.savePath?.trim() || category.name
   return isAbsolute(own) ? own : joinPath(defaultPath, own)
 }
+
+/**
+ * The folders torrents are saved in (`paths`), once each (trailing separators ignored) and A–Z, but the one the
+ * selection is in (`selected`, its save paths) when it is all in one: what the "set location" submenu offers.
+ */
+export function otherSavePaths(paths: Iterable<string>, selected: Iterable<string> = []): string[] {
+  // A root ("/", "D:\") keeps its separator: "D:" alone would be relative.
+  const norm = (p: string) => {
+    const full = p.trim()
+    const cut = full.replace(/[\\/]+$/, '')
+    return !cut || /^[a-z]:$/i.test(cut) ? full : cut
+  }
+  const here = new Set([...selected].map(norm))
+  const skip = here.size === 1 ? [...here][0] : null
+  const seen = new Set<string>()
+  for (const raw of paths) {
+    const p = norm(raw)
+    if (p && p !== skip) seen.add(p)
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+}
