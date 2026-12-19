@@ -1,0 +1,89 @@
+/* Shared toolbar row (.bar2), separators, dialog form helpers and the search box, ported from openlist-web ops.css / search.css. */
+.bar2 {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.bar2 .sp {
+  flex: 1;
+  min-width: 0;
+}
+.vsep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line2);
+  flex-shrink: 0;
+}
+
+.dlg-cap {
+  display: block;
+  color: var(--t2);
+  font-size: 12.5px;
+}
+.dlg-body > * + * {
+  margin-top: 10px;
+}
+/* Search box */
+.search {
+  position: relative;
+  flex-shrink: 0;
+  width: 220px;
+  height: var(--h-ctl);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ctl);
+  color: var(--t3);
+}
+.search:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px var(--focus-glow);
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--t1);
+}
+.search input::placeholder {
+  color: var(--t3);
+}
+.search-clear {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--t3);
+  cursor: pointer;
+}
+.search-clear:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.search input[type='search'] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search input::-webkit-search-cancel-button,
+.search input::-webkit-search-decoration {
+  display: none;
+}

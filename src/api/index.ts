@@ -1,0 +1,10 @@
+/** Namespaced access to the API: `api.torrents.stop(hashes)`. */
+export * as app from './app'
+export * as auth from './auth'
+export * as log from './log'
+export * as rss from './rss'
+export * as search from './search'
+export * as sync from './sync'
+export * as torrents from './torrents'
+export * as transfer from './transfer'
+export { ApiError } from './http'

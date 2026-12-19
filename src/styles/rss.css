@@ -1,0 +1,588 @@
+/* RSS (pages/rss): the feed reader (tree | articles | reader, like openlist-web's tree | list | readme) and the download
+   rules (list | editor | matching articles). Tokens only; phone rules at the end. */
+
+.rs,
+.rs-feeds,
+.rs-rulesview {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* "RSS processing is off" strip, with its 启用 button. */
+.rs-off {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line2);
+}
+.rs-off .infobar {
+  align-items: center;
+}
+.rs-off .infobar > .icon {
+  margin-top: 0;
+}
+.rs-off-btn {
+  margin-right: 4px;
+}
+
+/* Toolbar row (openlist-web's .fp-tools). */
+.rs-tools {
+  height: var(--h-tool);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line2);
+}
+.rs-tools-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.rs-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ---- Feed tree ---- */
+.rs-side {
+  display: flex;
+  flex-direction: column;
+}
+.rs-ti .tn {
+  flex: 1;
+  min-width: 0;
+}
+.rs-ti-unread {
+  margin-bottom: 4px;
+}
+.rs-ico {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.rs-fold,
+.rs-feed {
+  color: var(--warn);
+}
+.rs-unread-ico {
+  color: var(--blue);
+}
+.rs-bad .rs-feed,
+.rs-mark {
+  color: var(--danger);
+}
+.rs-mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.spinner.rs-spin {
+  width: 12px;
+  height: 12px;
+  border-width: 1.5px;
+}
+.rs-n {
+  flex-shrink: 0;
+  padding-left: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+.ti.on .rs-n {
+  color: var(--sel-text);
+}
+/* The item's ⋯ button: touch screens only (a mouse has its right click and the toolbar's 更多). */
+.rs-more {
+  display: none;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  padding: 0;
+  place-items: center;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--t2);
+  cursor: pointer;
+}
+@media (hover: none), (pointer: coarse) {
+  .rs-more {
+    display: grid;
+  }
+}
+.rs-tree-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 8px;
+  color: var(--t3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.rs-tree-fail {
+  color: var(--danger);
+}
+
+/* ---- Article list ---- */
+.rs-list {
+  flex: 0 1 auto;
+  min-width: 200px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line2);
+}
+.rs-alist {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rs-at {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rs-at-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rs-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.rs-new .rs-dot {
+  background: var(--blue);
+}
+.rs-new .rs-at-t {
+  font-weight: 600;
+}
+/* Read by screen readers only ("未读" before an unread title: the dot and the weight are not spoken). */
+.rs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Two-line rows (phones): the title, then feed · date. */
+.rs-m {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.rs-m-s {
+  padding-left: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Reader ---- */
+.rs-reader {
+  flex: 1;
+  min-width: 280px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--canvas);
+}
+.rs-read {
+  width: 100%;
+  max-width: 860px;
+  padding: 18px 24px 32px;
+}
+.rs-read-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line2);
+}
+.rs-read-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.rs-read-title a {
+  color: var(--t1);
+}
+.rs-read-title a:hover {
+  color: var(--blue);
+}
+.rs-read-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12.5px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.rs-read-feed {
+  font-weight: 500;
+}
+.rs-read-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+.rs-read-acts a.btn {
+  color: var(--t1);
+  text-decoration: none;
+}
+.rs-desc {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--t1);
+  word-break: break-word;
+}
+.rs-desc-text {
+  white-space: pre-wrap;
+}
+.rs-desc-none {
+  color: var(--t3);
+}
+.rs-desc img {
+  max-width: 100%;
+  height: auto;
+}
+/* An image the CSP would block, shown as a link to it. */
+.rs-desc .rs-img {
+  color: var(--blue);
+  font-size: 12.5px;
+}
+
+/* Feed and folder dialogs: one field under another. */
+.rs-dlg {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ---- Status bar ---- */
+.rs-stat-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rs-stat-err {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--danger);
+}
+
+/* ---- Rule list ---- */
+.rs-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.rs-rule {
+  gap: 8px;
+  padding-right: 4px;
+}
+.rs-rule .ck {
+  margin-left: 2px;
+}
+.rs-rule-name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rs-rule-name:focus-visible {
+  outline-offset: -2px;
+}
+.rs-rule-name .tn {
+  min-width: 0;
+}
+.rs-disabled .rs-rule-name {
+  color: var(--t3);
+}
+.rs-dirty {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+/* ---- Rule editor ---- */
+.rs-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+.rs-form {
+  width: 100%;
+  max-width: 820px;
+}
+.rs-form .mg-head {
+  flex-wrap: nowrap;
+}
+.rs-rule-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-last {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: var(--t3);
+}
+/* A warning (a regex this browser cannot read, no feed ticked): an orange dot, text readable in both themes. */
+.rs-warn {
+  font-size: 12px;
+  color: var(--t2);
+}
+.rs-warn::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.rs-days .input {
+  flex: none;
+  width: 96px;
+}
+.rs-unit {
+  color: var(--t2);
+}
+.rs-feedchecks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px 14px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+.rs-feedcheck {
+  min-width: 0;
+}
+.rs-feedcheck .check {
+  max-width: 100%;
+}
+.rs-feedcheck .check > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-gone .check > span {
+  color: var(--t3);
+  text-decoration: line-through;
+}
+.rs-savebar {
+  margin-top: 0;
+}
+.rs-save-note {
+  font-size: 12.5px;
+  color: var(--t2);
+}
+
+/* ---- Matching articles: a pane at the right, or a card under the editor ---- */
+.rs-prev {
+  flex-shrink: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line2);
+  background: var(--panel);
+}
+.rs-prev-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rs-prev-head {
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--line2);
+}
+.rs-prev-head .sp {
+  flex: 1;
+}
+.rs-prev-title {
+  font-weight: 600;
+}
+.rs-prev-n {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.rs-prev-note {
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--info-bg);
+  font-size: 12px;
+  color: var(--t2);
+}
+.rs-prev-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 0 12px;
+}
+.rs-prev-msg {
+  margin: 0;
+  padding: 16px 12px;
+  font-size: 12.5px;
+  color: var(--t3);
+}
+.rs-prev-err {
+  color: var(--danger);
+}
+.rs-prev-group + .rs-prev-group {
+  margin-top: 6px;
+}
+.rs-prev-feed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--t2);
+}
+.rs-prev-feed .tn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-prev-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rs-prev-list li {
+  padding: 4px 12px 4px 22px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--t1);
+  word-break: break-word;
+}
+.rs-prev-card {
+  padding: 0;
+  overflow: hidden;
+}
+.rs-prev-card .rs-prev-head {
+  background: var(--head);
+}
+.rs-prev-card .rs-prev-body {
+  max-height: 360px;
+}
+
+/* Touch: rows a finger can hit. */
+@media (pointer: coarse) {
+  .rs-ti,
+  .rs-rule {
+    height: 40px;
+  }
+}
+
+/* ---- Phones: one pane at a time (data-pane), each full width, with the toolbar's back arrow ---- */
+@media (max-width: 767.98px) {
+  .rs-body[data-pane] > * {
+    display: none;
+  }
+  .rs-feeds .rs-body[data-pane='tree'] > .rs-side,
+  .rs-feeds .rs-body[data-pane='list'] > .rs-list,
+  .rs-feeds .rs-body[data-pane='article'] > .rs-reader,
+  .rs-rulesview .rs-body[data-pane='list'] > .rs-side,
+  .rs-rulesview .rs-body[data-pane='edit'] > .rs-editor {
+    display: flex;
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    border-right: 0;
+  }
+  /* Below the top level the tab strip gives its height to the pane (the toolbar's back arrow leads up). */
+  .rs:has(.rs-feeds .rs-body[data-pane='list'], .rs-body[data-pane='article'], .rs-body[data-pane='edit']) > .rs-tabs {
+    display: none;
+  }
+  .rs-side {
+    font-size: 14px;
+  }
+  .rs-tools-title {
+    font-size: 15px;
+  }
+  /* The list's one column needs no header. */
+  .rs-list .ft-head {
+    display: none;
+  }
+  .rs-list .ft-c {
+    font-size: 14px;
+  }
+  .rs-m-s {
+    font-size: 12.5px;
+  }
+  .rs-read {
+    padding: 14px 14px 28px;
+  }
+  .rs-desc {
+    font-size: 15px;
+  }
+  .rs-read-title {
+    font-size: 18px;
+  }
+  .rs-form .mg-head {
+    flex-wrap: wrap;
+  }
+  .rs-feedchecks {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: none;
+  }
+  .rs-stat > span:not(.stat-sp) {
+    min-width: 0;
+  }
+}

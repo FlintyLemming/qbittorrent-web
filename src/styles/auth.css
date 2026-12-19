@@ -1,0 +1,63 @@
+/* The login and init pages (their brand mark shares its rule with the top bar logo, in shell.css). */
+.auth-page {
+  min-height: 100vh;
+  min-height: var(--app-h, 100vh); /* no dvh: see .app-shell */
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  background: var(--auth-bg);
+  color: var(--t1);
+}
+.auth-card {
+  width: min(360px, 100%);
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 28px 28px 24px;
+  background: var(--canvas);
+  border-radius: 8px;
+  box-shadow: var(--shadow-dlg);
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.auth-title {
+  margin: 18px 0 14px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.auth-form .input {
+  height: 36px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.auth-submit.btn {
+  width: 100%;
+  height: 36px;
+  justify-content: center;
+}
+.auth-form .check {
+  min-height: 36px;
+}
+.auth-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+@media (max-width: 767.98px) {
+  .auth-card {
+    padding: 24px 20px 20px;
+  }
+}

@@ -1,0 +1,142 @@
+/* Phones (below 768px; openlist-web spec §15). Imported last, so these rules win over the desktop ones they share a selector with. The
+   breakpoint must equal NARROW_QUERY (src/state/viewport.ts). Nothing moves: the drawer appears at once (spec §6.3).
+   Tokens only, so dark mode follows. Touch-screen rules (any width) are in touch.css. */
+
+/* Parts only the phone layout has. */
+.topbar-ico {
+  display: none;
+}
+
+.drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 95; /* under dialogs (100), menus (110) and toasts (120) */
+  background: var(--mask);
+  cursor: pointer;
+}
+.drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(300px, 85vw);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--panel);
+  color: var(--t1);
+  box-shadow: var(--shadow-dlg);
+  outline: none;
+}
+.drawer-head {
+  height: var(--h-top);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--line2);
+  font-size: 15px;
+  font-weight: 600;
+}
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px 6px;
+}
+
+/* Phones. */
+@media (max-width: 767.98px) {
+  .app-shell {
+    height: var(--app-h, 100vh); /* no dvh: see shell.css */
+    height: 100dvh; /* 100vh would hide the status bar under the browser's own bars */
+  }
+
+  /* Top bar: logo, nav icons, avatar; the Torrents count stays as a superscript. */
+  .topbar {
+    gap: 4px;
+    padding: 0 6px 0 12px;
+  }
+  .topbar-logo {
+    margin-right: 6px;
+  }
+  .topbar-logo span {
+    display: none;
+  }
+  .topbar-tab {
+    padding: 0 12px;
+  }
+  .topbar-tab.on::after {
+    left: 8px;
+    right: 8px;
+  }
+  .topbar-ico {
+    display: flex;
+  }
+  .topbar-tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .topbar-tab .badge {
+    position: absolute;
+    top: 5px;
+    right: 0;
+  }
+  .topbar-uname,
+  .topbar-user > .icon {
+    display: none;
+  }
+  .topbar-user {
+    padding: 0 4px;
+  }
+  /* 主题 is in the avatar menu. */
+  .topbar:has(.topbar-user) .topbar-theme {
+    display: none;
+  }
+
+  .bar2 .btn,
+  .drawer .ti {
+    font-size: 14px;
+  }
+  .bar2 .search input::placeholder {
+    font-size: 14px;
+  }
+  .bar2 {
+    padding: 0 8px;
+  }
+  .stat {
+    height: auto;
+    min-height: calc(var(--h-row) + env(safe-area-inset-bottom));
+    gap: 10px;
+    padding: 0 8px env(safe-area-inset-bottom);
+    white-space: nowrap;
+  }
+
+  .scrim {
+    padding: 12px;
+  }
+  .toasts {
+    top: calc(var(--h-top) + 8px);
+    left: 8px;
+    right: 8px;
+    bottom: auto;
+  }
+  .toast {
+    max-width: none;
+  }
+}
+
+/* Phones with a touch screen: iOS zooms into any field under 16px when it takes focus, and stays zoomed. */
+@media (max-width: 767.98px) and (pointer: coarse) {
+  .input,
+  .search input,
+  .select select {
+    font-size: 16px;
+  }
+}

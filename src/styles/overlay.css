@@ -1,0 +1,239 @@
+/* Overlays: dialog, menu, toast, virtual list, markdown (spec §6.2–§6.5). Only opacity fades, ≤120ms. */
+@keyframes olw-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--mask);
+  animation: olw-fade 100ms ease-out;
+}
+
+.dlg {
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--t1);
+  border-radius: 6px;
+  box-shadow: var(--shadow-dlg);
+  overflow: hidden;
+  font-size: 13px;
+  outline: none;
+}
+
+.dlg-head {
+  flex-shrink: 0;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--line2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px;
+}
+
+.dlg-foot {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line2);
+  background: var(--head);
+}
+
+.dlg-msg {
+  margin: 0;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.dlg-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--t2);
+  font-size: 12.5px;
+}
+
+.dlg-label .input {
+  width: 100%;
+  color: var(--t1);
+}
+
+/* Spec §6.2: buttons and fields are 30px high inside dialogs (28px elsewhere); the footer's buttons are at least 76px
+   wide (synology.html .dlg .b). The ×, an icon button, keeps its own size. */
+.dlg-body .btn:not(.icon-btn),
+.dlg-foot .btn:not(.icon-btn),
+.dlg .input,
+.dlg .select select {
+  height: 30px;
+}
+.dlg-foot .btn:not(.icon-btn) {
+  min-width: 76px;
+}
+
+.dlg-error {
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+/* Menu */
+.menu {
+  position: fixed;
+  z-index: 110;
+  min-width: 168px;
+  max-width: min(320px, calc(100vw - 8px));
+  max-height: calc(var(--app-h, 100vh) - 16px); /* no dvh: see .app-shell */
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: var(--shadow-menu);
+  font-size: 13px;
+  outline: none;
+  user-select: none;
+}
+
+.menu-item {
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item.active { background: var(--hover); }
+/* Moved there by a key: a ring the tint alone (1.09:1) cannot give, as the file list's cursor has (≥ 3:1 in both themes). */
+.menu.kbd .menu-item.active { box-shadow: inset 0 0 0 1px var(--blue); }
+.menu-item.menu-info {
+  height: auto;
+  min-height: 0;
+  padding: 6px 14px;
+  align-items: flex-start;
+  line-height: 1.45;
+  color: var(--t2);
+  cursor: text;
+  user-select: text;
+}
+.menu-item.menu-info .menu-label {
+  white-space: normal;
+  word-break: break-word;
+  overflow: visible;
+  text-overflow: clip;
+}
+.menu-item.danger { color: var(--danger); }
+.menu-item.disabled { color: var(--off); cursor: default; }
+.menu-ico { width: 16px; display: inline-flex; flex-shrink: 0; color: var(--t2); }
+.menu-item.danger .menu-ico { color: inherit; }
+.menu-item.disabled .menu-ico { color: inherit; }
+.menu-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-key { margin-left: 16px; color: var(--t3); font-size: 12px; }
+.menu-sep { height: 1px; margin: 4px 0; background: var(--line2); }
+
+/* Toast */
+.toasts {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 14px;
+  background: var(--toast-bg);
+  color: #fff;
+  border-radius: 4px;
+  box-shadow: var(--shadow-menu);
+  font-size: 13px;
+  line-height: 1.5;
+  pointer-events: auto;
+  animation: olw-fade 100ms ease-out;
+}
+
+.toast.error { border-left: 3px solid var(--danger); }
+.toast-msg { flex: 1; word-break: break-word; }
+
+.toast-action {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--toast-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  
+.toast-action:hover { text-decoration: underline; }
+}
+
+/* Virtual list */
+.vlist {
+  position: relative;
+  overflow: auto;
+  min-height: 0;
+}
+
+.vlist-area { box-sizing: border-box; overflow: hidden; }
+
+/* Markdown. Paint containment keeps any box in a document (even one borrowing the app's fixed-position classes) inside
+   it; what is too wide scrolls instead of being cut off. */
+.md { line-height: 1.65; word-break: break-word; contain: paint; overflow-x: auto; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h1, .md h2, .md h3, .md h4 { margin: 1.1em 0 0.5em; line-height: 1.35; }
+.md h1 { font-size: 1.5em; }
+.md h2 { font-size: 1.25em; }
+.md h3 { font-size: 1.1em; }
+.md p,
+.md ul,
+.md ol,
+.md pre,
+.md blockquote { margin: 0 0 0.8em; }
+.md a { color: var(--blue); }
+.md code { padding: 1px 4px; background: var(--panel); border-radius: 3px; font-family: var(--mono); font-size: 0.92em; }
+.md pre { padding: 10px 12px; overflow: auto; background: var(--panel); border-radius: 4px; }
+.md pre code { padding: 0; background: none; }
+.md blockquote { padding-left: 12px; border-left: 3px solid var(--line); color: var(--t2); }
+.md img { max-width: 100%; }
+.md table { border-collapse: collapse; }
+.md th, .md td { padding: 4px 10px; border: 1px solid var(--line2); }
+.md th { background: var(--head); }

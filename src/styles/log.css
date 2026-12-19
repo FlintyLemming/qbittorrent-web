@@ -1,0 +1,307 @@
+/* log — owned by the log feature (src/pages/log). The page: tabs over a view, which is a toolbar, a log table and a
+   status bar (openlist-web's transfer page look), or the statistics cards (its manage cards). Tokens only. */
+.lg {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+.lg-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lg-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lg-bar {
+  height: var(--h-tool);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line2);
+}
+.lg-bar > .lg-search {
+  width: 200px;
+}
+.lg-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* The view places itself (follow the newest row, keep the top entry when rows go): no browser scroll anchoring. */
+.lg-table > .vlist {
+  overflow-anchor: none;
+}
+
+/* Level badge (type column) and peer status: a coloured dot and the name. Its own dot, not the shared StatusDot: the four
+   levels need four colours, and information is blue, which StatusDot has no tone for. */
+.lg-lv {
+  display: flex; /* a flex box of its own, so the grid cell centres it (inline, it sat on the 13px text's baseline) */
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--t2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.lg-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--t3);
+}
+.lg-lv.info,
+.lg-lv.warning,
+.lg-lv.blocked,
+.lg-lv.banned {
+  color: var(--t1);
+}
+.lg-lv.info {
+  color: var(--blue);
+}
+.lg-lv.critical {
+  color: var(--danger);
+  font-weight: 500;
+}
+.lg-lv.info .lg-dot,
+.lg-levels .info .lg-dot {
+  background: var(--blue);
+}
+.lg-lv.warning .lg-dot,
+.lg-lv.blocked .lg-dot,
+.lg-levels .warning .lg-dot {
+  background: var(--warn);
+}
+.lg-lv.critical .lg-dot,
+.lg-lv.banned .lg-dot,
+.lg-levels .critical .lg-dot {
+  background: var(--danger);
+}
+/* Each chip is a toggle and all start on, like a chart legend: on is a plain segment (the default must not read as a
+   filter), off is muted with a hollow dot. */
+.lg-levels .seg-item.on {
+  background: var(--ctl);
+  color: var(--t1);
+  font-weight: 400;
+}
+@media (hover: hover) {
+  .lg-levels .seg-item.on:hover {
+    background: var(--hover);
+  }
+}
+.lg-levels .seg-item:not(.on) {
+  color: var(--t3);
+}
+.lg-levels .seg-item:not(.on) .lg-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--t3);
+}
+/* The shared count style (components.css) colours an "on" segment's count as selected; these chips are plain when on. */
+.lg-levels .seg-item.on .n {
+  color: var(--t3);
+}
+
+/* Rows */
+.lg-row.critical .lg-msg {
+  color: var(--danger);
+}
+.lg-ip {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.lg-none {
+  color: var(--t3);
+}
+/* Phone rows: two lines in one cell (type and time, then the message). */
+.ft-c.lg-two {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+.lg-l1,
+.lg-l2 {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lg-l1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lg-time {
+  color: var(--t2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Empty, loading and failed states under the table header. */
+.lg-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Status bar */
+.lg-cap {
+  color: var(--t3);
+}
+.lg-stat-err {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--danger);
+}
+
+/* Statistics: manage cards of label/value rows, two columns when there is room. */
+.lg-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.lg-cards > .mg-card + .mg-card {
+  margin-top: 0;
+}
+.lg-kv {
+  margin: 0;
+}
+.lg-kv-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--row-line);
+}
+.lg-kv-row:first-child {
+  padding-top: 0;
+}
+.lg-kv-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.lg-kv dt {
+  min-width: 0;
+  color: var(--t2);
+}
+.lg-kv dd {
+  margin: 0;
+  flex-shrink: 0;
+  color: var(--t1);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lg-stats-note {
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.lg-stats-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 48px 0;
+  color: var(--t3);
+}
+
+/* Medium widths: the left buttons keep their icons (their names stay for screen readers and tooltips), then the
+   chips lose their counts, so the toolbar fits on one line. */
+@media (max-width: 1199.98px) {
+  .lg-bar > .btn:not(.icon-btn) {
+    width: var(--h-ctl);
+    padding: 0;
+    gap: 0;
+    font-size: 0;
+  }
+}
+@media (max-width: 959.98px) {
+  .lg-levels .seg-item .n {
+    display: none;
+  }
+  .lg-bar > .lg-search {
+    width: 160px;
+  }
+}
+
+/* Phones: filter field, follow and ⋯ on the first line, the level chips across the second; two-line rows. */
+@media (max-width: 767.98px) {
+  .bar2.lg-bar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .lg-bar > .lg-search {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .lg-bar .lg-levels {
+    order: 3;
+    flex: 1 0 100%;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .lg-bar .lg-levels::-webkit-scrollbar {
+    display: none;
+  }
+  .lg-levels .seg-item {
+    flex: 1 0 auto;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .lg-levels .seg-item .n {
+    display: inline;
+  }
+  .lg-table .ft-hb {
+    padding: 0 12px;
+  }
+  .lg-table .ft-c {
+    padding: 0 12px;
+  }
+  /* A phone's status bar keeps the counts: the refresh note and the cap go first (a failure stays). */
+  .lg-auto,
+  .lg-cap {
+    display: none;
+  }
+  .lg-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+@media (max-width: 767.98px) and (pointer: coarse) {
+  .lg-bar > .lg-search {
+    height: 36px;
+  }
+  .lg-bar > .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .lg-levels .seg-item {
+    height: 34px;
+  }
+  .lg-tabs {
+    height: 40px;
+  }
+}

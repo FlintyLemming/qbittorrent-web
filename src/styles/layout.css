@@ -1,0 +1,195 @@
+/* Shared page layout: side panel, its items, splitters, empty states and the status bar (ported from openlist-web filepage.css). */
+.side {
+  background: var(--panel);
+  border-right: 1px solid var(--line2);
+  padding: 8px 6px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: auto;
+}
+.ti {
+  height: var(--h-row);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--t1);
+  cursor: pointer;
+}
+.ti:hover {
+  background: var(--hover);
+}
+.ti:focus-visible {
+  outline-offset: -2px; /* inside the row: the tree's scroll box would cut an outer ring */
+}
+.ti.on {
+  background: var(--sel);
+  color: var(--sel-text);
+  font-weight: 500;
+}
+.ti .ar {
+  width: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--t3);
+  flex-shrink: 0;
+}
+.ti .tn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp-center {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--t2);
+}
+.empty-art {
+  color: var(--off);
+}
+.empty-title {
+  font-size: 14px;
+  color: var(--t1);
+}
+.empty-hint {
+  font-size: 12.5px;
+  color: var(--t3);
+}
+.empty-error {
+  font-size: 12px;
+  color: var(--danger);
+}
+.empty-acts {
+  display: flex;
+  gap: 8px;
+}
+.stat {
+  height: var(--h-row);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px;
+  flex-shrink: 0;
+  border-top: 1px solid var(--line2);
+  background: var(--head);
+  font-size: 12px;
+  color: var(--t2);
+}
+.stat-sp {
+  flex: 1;
+}
+/* A lazy page that failed to load (shell/LazyPage.tsx). */
+.tr-lazy-card {
+  max-width: 360px;
+  text-align: center;
+}
+.tr-lazy-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.tr-lazy-hint {
+  color: var(--t2);
+  font-size: 12.5px;
+}
+
+/* Splitter (ui/Splitter.tsx) */
+.splitter {
+  flex-shrink: 0;
+  z-index: 1;
+  outline: none;
+  touch-action: none;
+}
+.splitter-x {
+  width: 5px;
+  margin: 0 -2px 0 -3px;
+  cursor: col-resize;
+}
+.splitter-y {
+  height: 5px;
+  margin: -3px 0 -2px;
+  cursor: row-resize;
+}
+.splitter:hover {
+  background: var(--focus-glow);
+}
+.splitter-x:focus-visible {
+  background: linear-gradient(var(--blue), var(--blue)) center / 2px 100% no-repeat, var(--focus-glow);
+}
+.splitter-y:focus-visible {
+  background: linear-gradient(var(--blue), var(--blue)) center / 100% 2px no-repeat, var(--focus-glow);
+}
+body.resizing,
+body.resizing * {
+  cursor: inherit;
+  user-select: none;
+}
+
+/* Tabs (ui/Tabs.tsx) */
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 34px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line2);
+  background: var(--head);
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--t1);
+}
+.tab.on {
+  color: var(--blue);
+  font-weight: 600;
+}
+.tab.on::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--blue);
+}
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+.tab-n {
+  font-size: 11.5px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.tab.on .tab-n {
+  color: var(--sel-text);
+}

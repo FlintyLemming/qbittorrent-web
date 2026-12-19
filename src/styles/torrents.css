@@ -1,0 +1,636 @@
+/* torrents — the main page (pages/torrents): filter sidebar, toolbar, torrent table, details split, status bar.
+   Ported from openlist-web's transfer page (transfer.css) and file list. Tokens only; phone rules at the end. */
+
+.tp {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+/* ---- Sidebar (openlist-web .tr-side / .tr-sh) ---- */
+.tp-side {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 6px 12px;
+}
+.tp-sec + .tp-sec {
+  margin-top: 2px;
+}
+.tp-sh {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px 5px 4px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--t3);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.tp-sh:hover {
+  color: var(--t2);
+}
+.tp-sh:focus-visible {
+  outline-offset: -2px;
+}
+.tp-it {
+  position: relative;
+}
+.tp-it > .ti {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  padding-left: calc(8px + var(--d, 0) * 14px);
+}
+.tp-it > .ti:hover {
+  background: var(--hover);
+}
+.tp-it > .ti.on {
+  background: var(--sel);
+}
+.tp-it.tp-tree > .ti {
+  padding-left: calc(22px + var(--d, 0) * 14px);
+}
+.tp-it .ti .icon {
+  color: var(--t2);
+}
+.tp-it .ti.on .icon {
+  color: var(--sel-text);
+}
+.tp-it .ti .tn {
+  min-width: 0;
+}
+.tp-it .ti .n {
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 12px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.tp-it .ti.on .n {
+  color: var(--sel-text);
+}
+.tp-it .ti.tp-virtual:not(.on) .tn {
+  color: var(--t2);
+}
+.tp-fold {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: calc(6px + var(--d, 0) * 14px);
+  width: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--t3);
+  cursor: pointer;
+}
+.tp-fold:hover {
+  color: var(--t1);
+}
+/* The ⋯ of an entry: touch screens only (a mouse right-clicks). */
+.tp-more {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 36px;
+  display: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--t2);
+  cursor: pointer;
+}
+@media (hover: none), (pointer: coarse) {
+  .tp-more {
+    display: grid;
+  }
+  .tp-it.has-more > .ti {
+    padding-right: 40px;
+  }
+}
+
+/* ---- Main column and toolbar (openlist-web .tr-main / .tr-bar) ---- */
+.tp-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+.tp-bar {
+  height: var(--h-tool);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line2);
+}
+.tp-main > .infobar {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line2);
+}
+/* 添加 and its menu: one blue split button. */
+.tp-split {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.tp-split > .btn:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.tp-split > .tp-split-caret {
+  width: 22px;
+  padding: 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  border-left-color: var(--blue-active);
+}
+.tp-bar .tp-search {
+  flex-shrink: 1;
+  min-width: 120px;
+}
+.tp-dotwrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+/* A filter is on: a blue dot on the phone's filter button. */
+.tp-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 0 1.5px var(--ctl);
+  pointer-events: none;
+}
+.tp-file {
+  display: none;
+}
+
+/* ---- Table ---- */
+.tp-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tp-table {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.tp-ckc {
+  justify-content: center;
+  padding: 0;
+}
+/* The select-all box in the check column's header cell (Column.header). */
+.tp-dt .ft-head > .ft-h:first-child .ft-hx {
+  justify-content: center;
+  padding: 0;
+}
+.tp-all {
+  align-self: stretch;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+/* The check column keeps its width. */
+.tp-dt .ft-head > .ft-h:first-child .ft-rs {
+  display: none;
+}
+/* Where a dragged header will land. */
+.tp-dropline {
+  position: absolute;
+  top: 0;
+  z-index: 3;
+  width: 2px;
+  height: var(--h-row);
+  margin-left: -1px;
+  background: var(--blue);
+  pointer-events: none;
+}
+.tp-dt .ft-head .ft-hb {
+  cursor: pointer;
+}
+.tp-nmc {
+  gap: 6px;
+}
+.tp-si {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.tp-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* State colours (stateView.ts Tone), for the icon, the state text and a phone row's state word. */
+.tp-t-dl {
+  color: var(--blue);
+}
+.tp-t-up {
+  color: var(--teal);
+}
+.tp-t-done {
+  color: var(--ok);
+}
+.tp-t-wait,
+.tp-t-off {
+  color: var(--t3);
+}
+.tp-t-check {
+  color: var(--warn);
+}
+.tp-t-err {
+  color: var(--danger);
+}
+.tp-st {
+  font-weight: 500;
+}
+.tp-st.tp-t-wait,
+.tp-st.tp-t-off {
+  font-weight: 400;
+}
+.ft-row.sel .tp-t-wait,
+.ft-row.sel .tp-t-off {
+  color: var(--t2);
+}
+
+.tp-pb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tp-pb .p {
+  width: 42px;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.ft-row.dim .tp-pb .p {
+  color: var(--t3);
+}
+.tp-chips {
+  display: inline-flex;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+}
+.tp-chip {
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--track);
+  color: var(--t1);
+  font-size: 11.5px;
+  line-height: 18px;
+}
+.ft-row.dim .tp-chip {
+  color: var(--t2);
+}
+
+.tp-empty {
+  margin: 0 auto;
+  padding: 24px 0;
+}
+.tp-empty .empty-hint {
+  max-width: 320px;
+  text-align: center;
+}
+
+/* ---- Details split ---- */
+.tp-details {
+  flex-shrink: 0;
+  max-height: calc(100% - 120px); /* the table keeps some room whatever height was stored */
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-top: 1px solid var(--line2);
+  background: var(--canvas);
+}
+.tp-details-pick {
+  margin: auto;
+  color: var(--t3);
+  font-size: 13px;
+}
+
+/* ---- Status bar ---- */
+.tp-stat {
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tp-conn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+.tp-conn .dot {
+  margin: 0;
+}
+.tp-dht,
+.tp-ip,
+.tp-free,
+.tp-rate {
+  font-variant-numeric: tabular-nums;
+}
+.tp-rate,
+.tp-turtle {
+  flex-shrink: 0;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.tp-rate .icon,
+.tp-turtle .icon {
+  color: var(--t2);
+}
+.tp-rate:hover,
+.tp-turtle:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.tp-limit {
+  color: var(--t3);
+}
+.tp-turtle {
+  width: 24px;
+  justify-content: center;
+  padding: 0;
+}
+.tp-turtle.on {
+  background: var(--sel);
+}
+.tp-turtle.on .icon {
+  color: var(--blue);
+}
+
+/* ---- Dropping files ---- */
+.tp-drop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mask);
+  pointer-events: none;
+}
+.tp-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 44px;
+  border: 2px dashed var(--blue);
+  border-radius: var(--radius-lg);
+  background: var(--canvas);
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---- Column order dialog ---- */
+.tp-ord-hint {
+  margin: 0 0 10px;
+  color: var(--t2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.tp-ord {
+  max-height: min(420px, 55vh);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-md);
+}
+.tp-ord-row {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 10px;
+  border-bottom: 1px solid var(--row-line);
+}
+.tp-ord-row:last-child {
+  border-bottom: 0;
+}
+.tp-ord-row .sp {
+  flex: 1;
+}
+.dlg-body .tp-ord-row .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+
+/* ---- Full-screen details (phones) ---- */
+.tp-full {
+  position: fixed;
+  inset: 0;
+  z-index: 96; /* over the drawer (95), under dialogs (100), menus and sheets (110) */
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--canvas);
+  color: var(--t1);
+  outline: none;
+}
+.tp-full-head {
+  height: var(--h-top);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--line2);
+  font-size: 15px;
+  font-weight: 600;
+}
+.tp-full-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-full-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---- Narrower windows: the toolbar's words and the status bar's extras give way first ---- */
+@media (max-width: 1099.98px) {
+  .tp-bar .tp-bl {
+    display: none;
+  }
+  .tp-bar .btn:has(> .tp-bl) {
+    width: var(--h-ctl);
+    padding: 0;
+  }
+}
+@media (max-width: 999.98px) {
+  .tp-dht,
+  .tp-ip,
+  .tp-free {
+    display: none;
+  }
+}
+
+/* Touch: bigger targets in the status bar, without making it taller. */
+@media (pointer: coarse) {
+  .tp-rate,
+  .tp-turtle {
+    position: relative;
+  }
+  .tp-rate::after,
+  .tp-turtle::after {
+    content: '';
+    position: absolute;
+    inset: -9px -2px;
+  }
+  .tp-fold {
+    width: 36px;
+    left: calc(var(--d, 0) * 14px - 8px);
+  }
+  .tp-it.tp-tree > .ti {
+    padding-left: calc(28px + var(--d, 0) * 14px);
+  }
+}
+
+/* ---- Phones ---- */
+@media (max-width: 767.98px) {
+  .bar2.tp-bar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .tp-bar .tp-search {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 80px;
+    max-width: 240px;
+  }
+  .tp-split > .tp-split-caret {
+    width: 30px;
+  }
+
+  /* Two-line rows: name, then progress bar · state · speeds · ETA. */
+  .tp-phone .ft-c {
+    padding: 0 8px;
+  }
+  .tp-phone .tp-ckc {
+    padding: 0;
+  }
+  .tp-pr {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+  }
+  .tp-pr1 {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .tp-pr2 {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 20px; /* under the name, past its icon */
+  }
+  .tp-pr2 .pb {
+    flex: 0 0 64px;
+    height: 6px;
+  }
+  .tp-pr-meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--t2);
+    font-variant-numeric: tabular-nums;
+  }
+  .ft-row.dim .tp-pr-meta {
+    color: var(--t3);
+  }
+
+  /* The status bar keeps the count and the speeds; the connection shows as its dot (its words stay for screen readers). */
+  .tp-stat {
+    gap: 6px;
+  }
+  .tp-conn-l {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tp-selsum,
+  .tp-dht,
+  .tp-ip,
+  .tp-free {
+    display: none;
+  }
+  .tp-rate {
+    padding: 0 2px;
+  }
+  .tp-rate .tp-limit {
+    display: none;
+  }
+
+  .tp-drop-card {
+    margin: 0 16px;
+    padding: 24px;
+  }
+}
+
+@media (max-width: 767.98px) and (pointer: coarse) {
+  .tp-split > .tp-split-caret {
+    width: 36px;
+    height: 36px;
+  }
+}

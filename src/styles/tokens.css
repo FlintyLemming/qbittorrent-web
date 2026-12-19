@@ -1,0 +1,100 @@
+/* Design tokens, from openlist-web (its spec §6.1, §6.2): light values are the spec's, dark ones tuned from it. */
+:root {
+  color-scheme: light;
+
+  --blue: #057feb;
+  --blue-hover: #0470d1;
+  --blue-active: #0362b8;
+  --sel: #dcebfc;
+  --sel-text: #0b5cad;
+  --hover: #f0f6fd;
+  --t1: #2b3542;
+  --t2: #5e6a78;
+  --t3: #8d98a5;
+  --off: #b6bfc9;
+  --line: #d5dce4;
+  --line2: #e6eaef;
+  --row-line: #f1f3f6;
+  --panel: #f5f7fa;
+  --head: #f7f9fb;
+  --canvas: #ffffff;
+  --ok: #26a65b;
+  --danger: #e5484d;
+  --warn: #f29b16;
+  --teal: #0f9f9a;
+
+  --blue-fill: #057feb; /* filled blue under white text: primary button, badge, checked box */
+  --danger-fill: #e5484d; /* filled red under white text: the danger button */
+  --danger-hover: #d63e43;
+  --danger-active: #c3363b;
+  --ctl: #ffffff; /* face of buttons, inputs and segments */
+  --ctl-line: #b7c2ce; /* checkbox and radio outline, switch track */
+  --track: #e4e9ef; /* progress track */
+  --dot-off: #c3cbd4;
+  --info-bg: #eaf4fe;
+  --toast-bg: #2b3542; /* spec §6.4: dark slate, white text */
+  --toast-link: #6fb4f7;
+  --auth-bg: #eef2f6; /* behind the login card (spec §17.4) */
+  --avatar: #0470d1; /* the spec's --blue-hover in both themes: white initial 4.95:1 (the mockup's #5aa9f2 was 2.50:1) */
+  --panel-ring: none; /* the viewer's page-coloured panel stands out from the dark stage on its own in light */
+  --focus-glow: rgba(5, 127, 235, 0.15);
+  --scroll: #c9d1da;
+  --scroll-hover: #a9b4c0;
+  --shadow-menu: 0 4px 14px rgba(20, 30, 45, 0.14);
+  --shadow-dlg: 0 10px 36px rgba(20, 30, 45, 0.32);
+  --mask: rgba(30, 40, 50, 0.45);
+
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", Roboto, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --h-top: 46px;
+  --h-addr: 44px;
+  --h-tool: 42px;
+  --h-row: 28px;
+  --h-ctl: 28px;
+  --radius: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: #1c2129;
+  --panel: #232a33;
+  --head: #262d37;
+  --line: #3a4450;
+  --line2: #2f3742;
+  --row-line: #262d36;
+  --t1: #e6ebf0;
+  --t2: #a7b2bf;
+  --t3: #8a97a4; /* the spec's #7f8b98 fell below 4.5:1 on panels and rows */
+  --off: #58636f;
+  --sel: #1d3a5c;
+  --sel-text: #8cc4ff;
+  --hover: #242f3c;
+  --blue: #3a9dfa;
+  --danger: #f26d71; /* text and outlines; the spec's red is 3.5:1 on dark surfaces */
+  --teal: #2fbfb8;
+  --ok: #3cc47a;
+  /* Fills keep the light theme's colours so white text stays readable (white on #3a9dfa is 2.8:1); hover and press
+     darken them as in the light theme, never lighten (a lighter fill would read worse). */
+  --blue-fill: #057feb;
+
+  --ctl: #20262f;
+  --ctl-line: #5a6673;
+  --track: #333c47;
+  --dot-off: #4f5965;
+  --info-bg: #1b2d42;
+  --toast-bg: #364352; /* lighter than the page, so the toast stands off it */
+  --toast-link: #8cc4ff;
+  --auth-bg: #161b22;
+  --focus-glow: rgba(58, 157, 250, 0.25);
+  --scroll: #424c58;
+  --scroll-hover: #566270;
+  --shadow-menu: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-dlg: 0 0 0 1px var(--line), 0 10px 36px rgba(0, 0, 0, 0.55); /* a dark shadow is invisible on a dark page */
+  --panel-ring: 0 0 0 1px var(--line); /* the dark panel on the dark viewer stage measured 1.13:1 */
+  --mask: rgba(0, 0, 0, 0.55);
+}
+

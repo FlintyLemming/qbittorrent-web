@@ -1,0 +1,184 @@
+
+.ft { outline: none; }
+.ft-body { flex: 1; }
+.ft.kbd:focus:not(.has-cur) {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+/* Table: one grid track list on the root (--ft-cols) lines up header and rows. */
+.ft-head, .ft .vlist-area { min-width: var(--ft-min); }
+.ft-head,
+.ft-row {
+  display: grid;
+  grid-template-columns: var(--ft-cols);
+  align-items: center;
+}
+.ft-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--h-row);
+  background: var(--head);
+  border-bottom: 1px solid var(--line2);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--t2);
+}
+.ft-h {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+}
+.ft-h + .ft-h::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--line);
+}
+.ft-hb {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+.ft-hb:hover { color: var(--t1); }
+.ft-hb.plain { cursor: default; }
+.ft-hb.plain:hover { color: inherit; }
+.ft-h.r .ft-hb { justify-content: flex-end; }
+.ft-h.ft-ck { padding-left: 10px; }
+.ft-hb .so {
+  margin-left: 4px;
+  font-size: 10px;
+  color: var(--blue);
+}
+.ft-rs {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  z-index: 1;
+  cursor: col-resize;
+}
+.ft-h:last-child .ft-rs {
+  right: 0;
+}
+.ft-row {
+  height: var(--ft-rh);
+  border-bottom: 1px solid var(--row-line);
+}
+/* Rows and tiles are pressed, not read: no text selection, no link preview on a long press, no tap flash.
+   cursor: pointer also keeps iOS Safari's delegated click events firing on non-interactive elements. */
+.ft-row {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+/* A touch screen keeps the last tapped item "hovered": only a real hover paints it. */
+@media (hover: hover) and (pointer: fine) {
+  .ft-row:hover {
+    background: var(--hover);
+  }
+}
+.ft-row.sel { background: var(--sel); }
+.ft-c {
+  min-width: 0;
+  padding: 0 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ft-c.m {
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.ft-c.r { text-align: right; }
+.ft-ck {
+  display: flex;
+  align-items: center;
+  padding-right: 0;
+  cursor: pointer;
+}
+.ft-row .ft-ck {
+  align-self: stretch;
+}
+.ft-nm { display: flex; align-items: center; gap: 8px; }
+.ft-nm a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: inherit;
+  text-decoration: none;
+}
+.ft-nm a:hover { text-decoration: none; }
+
+/* Checkboxes: hidden when unselected; desktop hover reveals on fine pointers only; touch keeps the column visible. */
+.ft-row:not(.sel) .ck:not(:checked) {
+  visibility: hidden;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ft-row:not(.sel):hover .ck {
+    visibility: visible;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .ft-row:not(.sel) .ck:not(:checked) {
+    visibility: visible;
+  }
+}
+
+/* Keyboard cursor: 1px blue inner ring while the list has keyboard focus. */
+.ft.kbd:focus .ft-row.cur {
+  outline: 1px solid var(--blue);
+  outline-offset: -1px;
+}
+.stat b { font-weight: 600; color: var(--t1); }
+
+/* DataTable (ui/DataTable.tsx): the grid fills its box and scrolls inside it. */
+.dt {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dt > .vlist {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.ft-hl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ft-h.c .ft-hb { justify-content: center; }
+.ft-c.c { text-align: center; }
+.ft-row.dim { color: var(--t3); }
+.ft-row.dim .ft-c.m { color: var(--t3); }
+.dt-empty {
+  position: sticky;
+  left: 0;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--t3);
+  font-size: 13px;
+}
+.ft-hx {
+  cursor: default;
+}

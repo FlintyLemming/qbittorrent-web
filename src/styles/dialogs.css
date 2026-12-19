@@ -1,0 +1,527 @@
+/* Torrent action dialogs (src/pages/torrents/dialogs): add torrents, delete, location, category, tags, limits.
+   Built on the shared .dlg look (overlay.css) and openlist-web's transfer-forms.css / ops.css; tokens only. */
+
+/* ---- Shared pieces ---- */
+
+.ta-subject {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--t1);
+}
+.ta-subject-many .ta-names {
+  margin-top: 4px;
+}
+.ta-names {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--t2);
+}
+.ta-names li {
+  padding: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ta-names .ta-names-more {
+  color: var(--t3);
+}
+
+.ta-note {
+  margin: 0;
+  color: var(--t3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ta-warn {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* margin: 0 above would also take away the space the dialog body puts between its parts (.dlg-body > * + *). */
+.dlg-body > * + .ta-note,
+.dlg-body > * + .ta-warn {
+  margin-top: 10px;
+}
+
+/* A label over its field. */
+.ta-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ta-field > label {
+  color: var(--t2);
+  font-size: 12.5px;
+}
+.ta-field .input {
+  width: 100%;
+}
+.ta-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ta-inline > .input,
+.ta-inline > .ta-unit-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Label | field grid (the add and category forms), as openlist's .dlg-row / .dlg-k. Labels sit on the first line of
+   their field (a field may grow: a second path, wrapped tags, share limits). */
+.ta-form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 14px;
+}
+.ta-k {
+  min-width: 72px;
+  color: var(--t2);
+  font-size: 13px;
+  line-height: 30px;
+}
+.ta-k-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ta-v {
+  min-width: 0;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ta-v > .input,
+.ta-v > .path-input {
+  flex: 1;
+  min-width: 0;
+}
+/* Selects as wide as their choices need (openlist's .dlg-sel: 230px), not the whole row. */
+.ta-v > .select {
+  flex: 0 1 240px;
+  min-width: 0;
+}
+.ta-v-col > .select {
+  flex: none;
+  width: 240px;
+  max-width: 100%;
+}
+.ta-v > .select select {
+  width: 100%;
+}
+.ta-v-col {
+  flex-direction: column;
+  align-items: stretch;
+}
+.ta-v-col > .check {
+  align-self: flex-start;
+}
+.ta-sec {
+  padding-top: 12px;
+  border-top: 1px solid var(--line2);
+}
+
+/* A number with its unit after it. */
+.ta-unit-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 160px;
+  max-width: 100%;
+}
+.ta-unit-field .input {
+  width: 100%;
+  padding-right: 52px;
+  font-variant-numeric: tabular-nums;
+}
+.ta-unit {
+  position: absolute;
+  right: 9px;
+  color: var(--t3);
+  font-size: 12px;
+  pointer-events: none;
+}
+.ta-unit:empty {
+  display: none;
+}
+.ta-unit-field.disabled .ta-unit {
+  color: var(--off);
+}
+
+/* ---- Add dialog ---- */
+.ta-add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ta-add > .ta-more {
+  margin-top: -2px;
+}
+.ta-drop-over {
+  outline: 1px dashed var(--blue);
+  outline-offset: 4px;
+  border-radius: var(--radius);
+}
+.ta-links-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: -5px;
+}
+.ta-links-lb {
+  color: var(--t2);
+  font-size: 12.5px;
+}
+.ta-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ta-link-btn:disabled {
+  color: var(--off);
+  cursor: default;
+}
+@media (hover: hover) {
+  .ta-link-btn:hover:not(:disabled) {
+    text-decoration: underline;
+  }
+}
+.ta-links {
+  width: 100%;
+  height: 84px;
+  min-height: 56px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ctl);
+  color: var(--t1);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+.ta-links::placeholder {
+  color: var(--t3);
+  font-family: var(--font);
+}
+.ta-links:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px var(--focus-glow);
+}
+.ta-links:disabled {
+  color: var(--off);
+  background: var(--head);
+}
+.ta-file-in {
+  display: none;
+}
+.ta-hint {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: -5px;
+  font-size: 12px;
+  color: var(--t3);
+}
+.ta-hint-n {
+  flex-shrink: 0;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What will be added: files read here and the links' names. */
+.ta-items {
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+}
+.ta-item {
+  min-height: var(--h-row);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 0 9px;
+  border-bottom: 1px solid var(--row-line);
+  color: var(--t1);
+}
+.ta-item:last-child {
+  border-bottom: 0;
+}
+.ta-item > .icon {
+  color: var(--t3);
+}
+.ta-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ta-item-meta {
+  flex-shrink: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 7px;
+  color: var(--t3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ta-item .icon-btn {
+  width: 24px;
+  height: 24px;
+  margin-left: -6px;
+}
+.ta-item.bad .ta-item-name,
+.ta-item.bad .ta-item-meta {
+  color: var(--danger);
+}
+.ta-flag {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  color: var(--warn);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.ta-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.ta-more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  cursor: pointer;
+}
+.ta-more .icon {
+  color: var(--t3);
+}
+.ta-more[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+@media (hover: hover) {
+  .ta-more:hover {
+    color: var(--t1);
+  }
+}
+
+/* ---- Share limits ---- */
+.ta-share {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ta-v > .ta-share {
+  flex: 1;
+}
+.ta-share-modes {
+  min-height: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.ta-share-rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 160px);
+  align-items: center;
+  gap: 6px 12px;
+  padding-left: 20px;
+}
+.ta-share-row {
+  display: contents;
+}
+.ta-share-row .ta-unit-field {
+  width: 100%;
+}
+
+/* ---- Pick lists (set category, set tags) ---- */
+.dlg-body > .ta-filter {
+  width: 100%;
+}
+.ta-pick {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+}
+.ta-pick-row {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--row-line);
+  cursor: pointer;
+}
+.ta-pick-row:last-child {
+  border-bottom: 0;
+}
+@media (hover: hover) {
+  .ta-pick-row:hover {
+    background: var(--hover);
+  }
+}
+.ta-pick-row .check {
+  flex: 1;
+  min-width: 0;
+}
+.ta-pick-row .check > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ta-pick-name {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ta-pick-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--t3);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.ta-pick-empty {
+  margin: 0;
+  padding: 14px 10px;
+  text-align: center;
+  color: var(--t3);
+  font-size: 12.5px;
+}
+
+/* ---- Global limits ---- */
+.ta-inforce {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: var(--radius);
+  background: var(--sel);
+  color: var(--sel-text);
+  font-size: 11.5px;
+  line-height: 18px;
+}
+.ta-loading {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ---- Touch screens: finger-sized targets ---- */
+@media (pointer: coarse) {
+  .ta-k {
+    line-height: 36px;
+  }
+  .ta-v,
+  .ta-share-modes {
+    min-height: 36px;
+  }
+  .ta-link-btn,
+  .ta-more {
+    min-height: 36px;
+  }
+  .ta-item {
+    min-height: 40px;
+  }
+  .ta-item .icon-btn {
+    width: 40px;
+    height: 40px;
+    margin-left: 0;
+  }
+  .ta-pick-row {
+    min-height: 44px;
+  }
+}
+
+/* ---- Phones ---- */
+@media (max-width: 767.98px) {
+  .ta-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+  .ta-k {
+    min-width: 0;
+    margin-top: 6px;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+  .ta-v {
+    flex-wrap: wrap;
+  }
+  .ta-v > .select,
+  .ta-v-col > .select {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .ta-v > .ta-unit-field,
+  .ta-unit-field {
+    width: 100%;
+  }
+  .ta-share-rows {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 140px);
+    padding-left: 0;
+  }
+  .ta-hint {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ta-links {
+    height: 72px;
+  }
+  .ta-items {
+    max-height: 132px;
+  }
+  .ta-item-meta {
+    max-width: 40%;
+  }
+  .ta-pick {
+    max-height: 50vh;
+  }
+  .ta-checks {
+    flex-direction: column;
+    gap: 2px;
+  }
+}

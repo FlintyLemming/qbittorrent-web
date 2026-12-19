@@ -1,0 +1,29 @@
+{
+  "name": "qbittorrent-web",
+  "version": "0.1.0",
+  "description": "A lightweight SolidJS WebUI for qBittorrent, styled after openlist-web",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "dev:mock": "QBT_MOCK=1 vite",
+    "build": "vite build",
+    "package": "vite build && node scripts/package.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.0",
+    "solid-js": "^1.9.20"
+  },
+  "devDependencies": {
+    "@solidjs/testing-library": "^0.8.10",
+    "@types/node": "^26.6.11",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-solid": "^2.11.17",
+    "vitest": "^5.1.2"
+  }
+}

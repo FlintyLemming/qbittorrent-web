@@ -1,0 +1,179 @@
+/* Shared controls built for this app: path field with completion, tag chips, dialog footer message, invalid and
+   pressed states, status-bar counts. Tokens only; phone rules at the end. */
+
+/* Invalid fields (aria-invalid): a red border, and a red glow while focused. */
+.input[aria-invalid='true'],
+.select select[aria-invalid='true'],
+.mg-textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.input[aria-invalid='true']:focus,
+.select select[aria-invalid='true']:focus,
+.mg-textarea[aria-invalid='true']:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px var(--focus-glow);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+/* On/off toolbar buttons (aria-pressed): the selection fill, a blue icon. */
+.btn[aria-pressed='true'],
+.icon-btn[aria-pressed='true'] {
+  background: var(--sel);
+  border-color: var(--line);
+  color: var(--sel-text);
+}
+.btn[aria-pressed='true'] .icon,
+.icon-btn[aria-pressed='true'] .icon {
+  color: var(--blue);
+}
+
+/* A view that failed to load (ui/Feedback LoadError): long messages wrap in a readable column. */
+.load-error {
+  max-width: 420px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+/* Status-bar counts (ui/Feedback Counted): numbers in bold. */
+.counted b {
+  font-weight: 600;
+  color: var(--t1);
+}
+.nobr {
+  white-space: nowrap;
+}
+
+/* Dialog footer message (ui/Dialog DialogFoot): why OK failed, left of the buttons. */
+.dlg-foot-msg {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--danger);
+  font-size: 12px;
+}
+.dlg-foot-msg:empty {
+  visibility: hidden;
+}
+
+/* Path field with completion (ui/PathInput.tsx). */
+.path-input {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.path-input .input {
+  width: 100%;
+}
+.path-list {
+  position: fixed;
+  z-index: 105; /* over dialogs (100), under menus (110) */
+  max-height: 220px;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-menu);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.path-opt {
+  height: var(--h-row);
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t1);
+  cursor: pointer;
+}
+.path-opt.on {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+@media (hover: hover) {
+  .path-opt:hover {
+    background: var(--hover);
+  }
+}
+
+/* Tag chips (ui/TagPicker.tsx): toggles, ticked when on. */
+.tag-picker {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  max-height: 102px;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.chip {
+  height: 24px;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ctl);
+  color: var(--t1);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--sel);
+  color: var(--sel-text);
+}
+.chip:disabled {
+  color: var(--off);
+  cursor: default;
+}
+@media (hover: hover) {
+  .chip:hover:not(:disabled):not([aria-pressed='true']) {
+    background: var(--hover);
+  }
+}
+.tag-picker .tag-picker-new {
+  width: 170px;
+  height: 24px;
+  font-size: 12.5px;
+}
+
+@media (pointer: coarse) {
+  .chip,
+  .tag-picker .tag-picker-new {
+    height: 36px;
+    min-height: 36px;
+  }
+  .tag-picker .tag-picker-new {
+    font-size: 16px;
+  }
+  .path-opt {
+    height: 40px;
+  }
+  .tag-picker {
+    max-height: 132px;
+  }
+}
+@media (max-width: 767.98px) {
+  .tag-picker .tag-picker-new {
+    width: 100%;
+  }
+}

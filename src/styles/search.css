@@ -1,0 +1,436 @@
+/* search — owned by the search feature: #/search and #/search/plugins, tabs over the view (as the RSS and log pages),
+   with the search bar, one tab per search, the result filters and the two tables. Ported from openlist-web search.css /
+   transfer.css. */
+
+.sr {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+.sr-view,
+.sr-pv,
+.sr-res {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Toolbars: the search form, the results' actions, the plugins' actions. */
+.bar2.sr-bar,
+.bar2.sr-rbar,
+.bar2.sr-pbar {
+  height: var(--h-tool);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line2);
+}
+.sr-bar .search.sr-q {
+  flex: 1 1 320px;
+  width: auto;
+  min-width: 180px;
+  max-width: 560px;
+}
+.sr-bar .select {
+  width: 150px;
+  flex-shrink: 1;
+  min-width: 96px;
+}
+.sr-bar .select select {
+  width: 100%;
+}
+.sr-go {
+  min-width: 76px;
+}
+.sr-rbar .search.sr-fq {
+  width: 200px;
+  flex-shrink: 1;
+  min-width: 120px;
+}
+/* The filter switch: blue while a size or seeder bound is in force (pressed while its row shows: controls.css). */
+.sr-rbar .icon-btn.sr-on,
+.sr-rbar .icon-btn.sr-on .icon {
+  color: var(--blue);
+}
+
+/* Start errors: the server's message, and what to do about it. */
+.sr-err {
+  color: var(--t1);
+}
+.sr-err-hint {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--t2);
+}
+
+/* Search tabs: the details panel's underlined tabs (.tabs), each with a ring while running, a count and ×. */
+.sr-tabs {
+  height: 34px;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line2);
+  background: var(--head);
+}
+.sr-tabs::-webkit-scrollbar {
+  display: none;
+}
+.sr-tab {
+  position: relative;
+  max-width: 240px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--t2);
+}
+.sr-tab:hover {
+  color: var(--t1);
+}
+.sr-tab.on {
+  color: var(--blue);
+}
+.sr-tab.on::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--blue);
+}
+.sr-tab.bad .icon {
+  color: var(--danger);
+}
+.sr-tab-b {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sr-tab-b:focus-visible {
+  outline-offset: -2px;
+}
+.sr-tab.on .sr-tab-b {
+  font-weight: 600;
+}
+.sr-tab-b .icon {
+  color: var(--t3);
+}
+.sr-tab-q {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sr-tab.on .tab-n {
+  color: var(--sel-text);
+}
+.sr-tab-x {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--t3);
+  cursor: pointer;
+}
+.sr-tab-x:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.spinner.sr-spin {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+}
+
+/* Size range and minimum seeders. */
+.sr-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 10px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line2);
+  background: var(--panel);
+}
+.sr-fgrp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sr-fgrp + .sr-fgrp {
+  margin-left: 10px;
+}
+.sr-fl {
+  font-size: 12.5px;
+  color: var(--t2);
+  white-space: nowrap;
+}
+.sr-dash {
+  color: var(--t3);
+}
+.input.sr-num {
+  width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+.sr-filter .select {
+  width: 72px;
+}
+.sr-filter .select select {
+  width: 100%;
+}
+
+/* Tables */
+.sr-table {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sr-nm .sr-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sr-nm a.sr-name {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sr-nm a.sr-name:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.sr-pname {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sr-pname .icon {
+  color: var(--t3);
+}
+.ft-row.sel .sr-pname .icon {
+  color: var(--sel-text);
+}
+.sr-pname .sr-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sr-url {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sr-swc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sr-swc .sw {
+  cursor: pointer;
+}
+.ft-c.sr-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.sr-two {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1.3;
+}
+.sr-two.r {
+  align-items: flex-end;
+}
+.sr-t1,
+.sr-t2 {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sr-t2 {
+  font-size: 12px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.ft-row.sel .sr-t2 {
+  color: var(--t2);
+}
+.sr-empty-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Empty states of the two views (the plugins' explanations, a list that failed to load: ui/Feedback LoadError). */
+:is(.sr-view, .sr-pv) > .empty {
+  max-width: 460px;
+  padding: 24px 16px;
+  text-align: center;
+}
+:is(.sr-view, .sr-pv) > .empty .empty-hint {
+  line-height: 1.6;
+}
+:is(.sr-view, .sr-pv) > .empty .empty-acts {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+:is(.sr-view, .sr-pv) > .empty a.btn {
+  color: var(--t1);
+  text-decoration: none;
+}
+
+/* Status bar */
+.sr-stat {
+  white-space: nowrap;
+}
+.sr-st {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sr-st-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sr-st.bad {
+  color: var(--danger);
+}
+.sr-st.warn {
+  color: var(--warn);
+}
+
+/* Install dialog */
+.mg-textarea.sr-src {
+  min-height: 110px;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.sr-cap {
+  margin: 8px 0 0;
+  line-height: 1.6;
+}
+.sr-cap a {
+  color: var(--blue);
+}
+
+@media (pointer: coarse) {
+  .sr-tab-x {
+    width: 32px;
+    height: 32px;
+    margin-right: 0;
+  }
+  .sr-tabs {
+    height: 40px;
+  }
+  .sr-tab.on::after {
+    right: 32px;
+  }
+  .sr-swc .sw {
+    transform: scale(1.25);
+  }
+}
+
+/* Phones */
+@media (max-width: 767.98px) {
+  /* The form takes two lines: the keywords, then category, plugins and 搜索. */
+  .bar2.sr-bar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px;
+  }
+  .sr-bar .search.sr-q {
+    flex: 1 0 100%;
+    max-width: none;
+  }
+  .sr-bar .select {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  .sr-go {
+    min-width: 0;
+  }
+  .bar2.sr-rbar,
+  .bar2.sr-pbar {
+    gap: 6px;
+  }
+  .sr-rbar .search.sr-fq {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 80px;
+  }
+  .sr-tab {
+    max-width: 180px;
+  }
+  .sr-filter {
+    padding: 8px;
+  }
+  .sr-fgrp + .sr-fgrp {
+    margin-left: 0;
+  }
+  .input.sr-num {
+    width: 64px;
+  }
+  .sr-filter .select {
+    width: 68px;
+  }
+  .sr-grid .ft-c {
+    padding: 0 6px;
+  }
+  .sr-grid .ft-hb {
+    padding: 0 6px;
+  }
+  .sr-stat {
+    gap: 8px;
+  }
+  /* A phone's status bar keeps the counts: a long status gives way first. */
+  .sr-st {
+    flex-shrink: 1;
+  }
+}
+
+@media (max-width: 767.98px) and (pointer: coarse) {
+  .sr-bar .select select,
+  .sr-filter .select select,
+  .input.sr-num {
+    height: 36px;
+  }
+  .sr-filter .btn {
+    min-height: 36px;
+  }
+}

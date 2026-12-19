@@ -1,0 +1,544 @@
+/* details — DetailsPanel (src/pages/torrents/details): a header row of tabs and the open tab's buttons over the tab, in
+   openlist-web's table look. Tokens only, so the dark theme follows; phone rules at the end. */
+
+.td {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  color: var(--t1);
+}
+
+/* Header: tabs | the tab's buttons | × */
+.td-head {
+  flex-shrink: 0;
+  height: 35px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+  background: var(--head);
+  border-bottom: 1px solid var(--line2);
+}
+.td-head .td-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  height: auto;
+  border-bottom: 0;
+  background: transparent;
+}
+/* The strip scrolls (and so clips): the underline sits inside it, on the header's own line. */
+.td-head .td-tabs .tab.on::after {
+  bottom: 0;
+}
+.td-acts {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.td-acts .btn {
+  height: 26px;
+}
+.td-acts .icon-btn {
+  width: 26px;
+}
+.td-acts .search {
+  width: 180px;
+  height: 26px;
+  flex-shrink: 1;
+  min-width: 110px;
+}
+.td-x {
+  flex-shrink: 0;
+}
+
+.td-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.td-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.td-empty {
+  padding: 24px 16px;
+  text-align: center;
+}
+
+/* ---- 常规 ---- */
+.td-gen {
+  padding: 12px 16px 16px;
+  container-type: inline-size;
+}
+.td-gen > .infobar {
+  margin: -12px -16px 12px;
+}
+.td-prog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.td-prog-l {
+  flex-shrink: 0;
+  min-width: 4em;
+  color: var(--t2);
+}
+.td-pieces {
+  flex: 1;
+  min-width: 0;
+  height: 14px;
+  display: block;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  background: var(--track);
+}
+.td-prog-v {
+  flex-shrink: 0;
+  width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.td-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 0 calc(4em + 10px);
+  font-size: 12px;
+  color: var(--t3);
+}
+.td-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.td-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.td-legend i.have {
+  background: var(--blue);
+  box-shadow: none;
+}
+.td-legend i.busy {
+  background: var(--warn);
+  box-shadow: none;
+}
+.td-sec {
+  margin-top: 16px;
+}
+.td-sh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--t2);
+}
+.td-sh .spinner {
+  width: 12px;
+  height: 12px;
+  border-width: 1.5px;
+}
+/* One pair a line, two or three as the panel widens (qBittorrent's three columns). */
+.td-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 28px;
+  margin: 0;
+}
+@container (min-width: 620px) {
+  .td-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 940px) {
+  .td-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.td-kv {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  line-height: 22px;
+}
+.td-kv.wide {
+  grid-column: 1 / -1;
+}
+.td-kv dt {
+  flex: 0 0 7.5em;
+  color: var(--t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:lang(en) .td-kv dt {
+  flex-basis: 9.5em;
+}
+.td-kv dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.td-val {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.td-kv.wide .td-val {
+  white-space: pre-wrap;
+}
+.td-kv dd.mono .td-val {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.td-val a {
+  color: var(--blue);
+  text-decoration: none;
+}
+.td-val a:hover {
+  text-decoration: underline;
+}
+.td-copy {
+  flex-shrink: 0;
+  align-self: center;
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--t3);
+  cursor: pointer;
+}
+.td-copy:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+
+/* ---- Tables (跟踪器 / 用户 / HTTP 源 / 内容) ---- */
+.td-table {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.td-sys {
+  color: var(--t2);
+  font-weight: 500;
+}
+.td-st.ok {
+  color: var(--ok);
+}
+.td-st.bad {
+  color: var(--danger);
+}
+.td-st.busy {
+  color: var(--blue);
+}
+.td-st.off {
+  color: var(--t3);
+}
+.ft-c.td-mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.td-flag {
+  font-size: 15px;
+  line-height: 1;
+}
+.td-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--t3);
+}
+
+/* Two-line rows (phones) */
+.td-two {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1.35;
+}
+.td-l1 {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.td-l1 > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.td-l1 > .td-flag {
+  flex-shrink: 0;
+}
+.td-l2 {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.td-l2 > * {
+  flex-shrink: 0;
+}
+.td-l2 > .td-msg {
+  flex-shrink: 1;
+}
+
+/* Content tree */
+.td-tree {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: calc(var(--td-depth, 0) * 16px);
+}
+.td-ctl {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+.td-ar {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--t3);
+  cursor: pointer;
+}
+span.td-ar {
+  cursor: inherit;
+}
+button.td-ar:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.td-ar.open .icon {
+  transform: rotate(90deg);
+}
+.td-ficon {
+  flex-shrink: 0;
+  margin: 0 2px;
+  color: var(--t3);
+}
+.td-ficon.dir {
+  color: var(--warn);
+}
+.td-fname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.td-l1.td-fname {
+  display: block;
+}
+/* The check box here means "download", not "selected": always shown (table.css hides unselected rows' boxes). */
+.td-files .ft-row:not(.sel) .ck:not(:checked) {
+  visibility: visible;
+}
+.td-pg {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.td-pg > span {
+  flex-shrink: 0;
+  width: 44px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.ft-c.td-pcell {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+.td .td-prio,
+.td .td-prio .select {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.td .td-prio select {
+  height: 22px;
+  padding: 0 22px 0 6px;
+  font-size: 12px;
+}
+.td .td-prio .icon {
+  right: 6px;
+}
+
+/* Dialogs */
+.dlg .input.td-in {
+  width: 100%;
+}
+.dlg .input.td-ta {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 132px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  line-height: 1.5;
+  resize: vertical;
+}
+.td-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--t3);
+}
+
+/* Touch screens: finger-sized buttons in the header and selects in the rows (rows are 36px there). */
+@media (pointer: coarse) {
+  .td-head {
+    height: auto;
+    min-height: 44px;
+  }
+  .td-acts .icon-btn {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+  }
+  .td-acts .search {
+    height: 36px;
+  }
+  .td .td-prio select {
+    height: 30px;
+    min-height: 30px;
+    font-size: 13px;
+  }
+  .td-ar {
+    width: 24px;
+    height: 24px;
+  }
+  .td-copy {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* Phones: tabs and × on the first line, the tab's buttons on a second; one pair a line; two-line rows. */
+@media (max-width: 767.98px) {
+  .td-head {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 0;
+    padding-right: 2px;
+  }
+  .td-head .td-tabs {
+    flex: 1 1 0;
+    order: 1;
+    min-height: 40px;
+  }
+  .td-x {
+    order: 2;
+  }
+  .td-acts {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 6px 8px;
+    border-top: 1px solid var(--line2);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .td-acts:empty {
+    display: none;
+  }
+  .td-acts .search {
+    flex: 1 1 140px;
+    width: auto;
+  }
+  .td-gen {
+    padding: 12px;
+  }
+  .td-gen > .infobar {
+    margin: -12px -12px 12px;
+  }
+  .td-legend {
+    margin-left: 0;
+  }
+  .td-kv {
+    gap: 10px;
+  }
+  .td-kv dt {
+    flex-basis: 6.5em;
+  }
+  :lang(en) .td-kv dt {
+    flex-basis: 8.5em;
+  }
+  /* Hashes, paths and the comment: the label above, the value the full width below. */
+  .td-kv.wide {
+    flex-direction: column;
+    gap: 0;
+    padding: 3px 0;
+    line-height: 20px;
+  }
+  .td-kv.wide dt,
+  :lang(en) .td-kv.wide dt {
+    flex-basis: auto;
+    font-size: 12px;
+  }
+  .td-kv.wide dd {
+    width: 100%;
+  }
+  .td-tree {
+    padding-left: calc(var(--td-depth, 0) * 12px);
+  }
+}
+
+@media (max-width: 767.98px) and (pointer: coarse) {
+  .td .td-prio select {
+    height: 34px;
+    min-height: 34px;
+    font-size: 16px; /* iOS zooms into smaller fields */
+  }
+}

@@ -1,0 +1,261 @@
+/* Basic components, ported from the approved mockup (synology.html). Hover and press only change colours. */
+.icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Buttons (.btn, .btn.pri, .nb) */
+.btn {
+  height: var(--h-ctl);
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ctl);
+  color: var(--t1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  user-select: none;
+}
+.btn .icon {
+  color: var(--t2);
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled) { background: var(--hover); }
+}
+.btn:active:not(:disabled) {
+  background: var(--sel);
+}
+.btn.primary,
+.btn.danger {
+  color: #fff;
+  font-weight: 500;
+}
+.btn.primary .icon,
+.btn.danger .icon {
+  color: inherit;
+}
+.btn.primary {
+  background: var(--blue-fill);
+  border-color: var(--blue-fill);
+}
+@media (hover: hover) {
+  .btn.primary:hover:not(:disabled) { background: var(--blue-hover); border-color: var(--blue-hover); }
+}
+.btn.primary:active:not(:disabled) {
+  background: var(--blue-active);
+  border-color: var(--blue-active);
+}
+.btn.danger {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+}
+@media (hover: hover) {
+  .btn.danger:hover:not(:disabled) { background: var(--danger-hover); border-color: var(--danger-hover); }
+}
+.btn.danger:active:not(:disabled) {
+  background: var(--danger-active);
+  border-color: var(--danger-active);
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+.btn:disabled {
+  color: var(--off);
+  background: var(--ctl);
+  border-color: var(--line);
+}
+.btn.ghost:disabled {
+  background: transparent;
+  border-color: transparent;
+}
+.btn:disabled .icon {
+  color: var(--off);
+}
+.icon-btn {
+  width: var(--h-ctl);
+  padding: 0;
+}
+
+/* Segmented control (.seg2 for icons, .fil for text) */
+.seg {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ctl);
+}
+.seg-item {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  background: var(--ctl);
+  color: var(--t1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  user-select: none;
+}
+.seg-item + .seg-item {
+  border-left: 1px solid var(--line);
+}
+.seg-item:first-child {
+  border-radius: 2px 0 0 2px;
+}
+.seg-item:last-child {
+  border-radius: 0 2px 2px 0;
+}
+.seg-item:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .seg-item:hover:not(.on) { background: var(--hover); }
+}
+.seg-item:not(.on) .icon {
+  color: var(--t2);
+}
+.seg-item.on {
+  background: var(--sel);
+  color: var(--sel-text);
+  font-weight: 500;
+}
+.seg-icon {
+  width: 30px;
+  padding: 0;
+}
+.seg-icon.on {
+  color: var(--blue);
+}
+
+/* Text input and select (.dlg .in, .dlg .sel, .search; focus as .dlg .ta) */
+.input,
+.select select {
+  height: var(--h-ctl);
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ctl);
+  color: var(--t1);
+}
+.input {
+  padding: 0 8px;
+}
+.input::placeholder {
+  color: var(--t3);
+  opacity: 1;
+}
+.input.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.input:focus,
+.select select:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px var(--focus-glow);
+}
+.input:disabled,
+.select select:disabled {
+  color: var(--off);
+  background: var(--head);
+}
+.select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--t3);
+}
+.select select {
+  appearance: none;
+  width: 100%;
+  padding: 0 26px 0 8px;
+}
+.select .icon {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}
+
+/* Checkbox (.ck), radio (.dlg .rad) and switch */
+.check {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  color: var(--t1);
+  user-select: none;
+}
+.check.disabled {
+  color: var(--off);
+}
+.ck,
+.rd,
+.sw {
+  appearance: none;
+  flex-shrink: 0;
+  margin: 0;
+  border: 1px solid var(--ctl-line);
+  background-color: var(--ctl);
+}
+.ck:disabled,
+.rd:disabled,
+.sw:disabled {
+  opacity: 0.5;
+}
+@media (hover: hover) {
+  .ck:hover:not(:disabled),
+  .rd:hover:not(:disabled) { border-color: var(--blue); }
+}
+.ck {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+.ck:checked,
+.ck:indeterminate {
+  border-color: var(--blue-fill);
+  background: var(--blue-fill) border-box no-repeat;
+  background-size: 14px 14px;
+}
+.ck:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.99 7.65 6.39 11.04 12.61 4.82' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E");
+}
+.ck:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.5 7h7' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E");
+}
+.rd {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.rd:checked {
+  border-color: var(--blue);
+  background-color: var(--blue);
+  box-shadow: inset 0 0 0 3px var(--ctl);
+}
+.sw {
+  width: 28px;
+  height: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: radial-gradient(circle at 8px 50%, #fff 5.5px, transparent 6px) var(--ctl-line);
+}
+.sw:checked {
+  background: radial-gradient(circle at 20px 50%, #fff 5.5px, transparent 6px) var(--blue-fill);
+}
+
+/* Count inside a segment (task filters): openlist-web keeps it in transfer.css. */
+.seg-item .n {
+  font-size: 11.5px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.seg-item.on .n {
+  color: var(--sel-text);
+}

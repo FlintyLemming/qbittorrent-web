@@ -1,0 +1,182 @@
+/* settings — qBittorrent's options (#/settings/<group>) on the shared .mg* manage shell (manage.css, manage-forms.css). */
+
+/* Side list: as wide as the other pages' side panels, a dot on the groups holding unsaved changes. */
+.mg-side.st-side {
+  width: 210px;
+}
+.st-side .tn {
+  flex: 1;
+  min-width: 0;
+}
+.st-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.st-side .ti.on .st-dot {
+  background: var(--sel-text);
+}
+
+/* Loading and load failure, centred in the form column. */
+.st-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 72px 16px;
+  text-align: center;
+}
+
+/* Cards: the note and warning under the title sit closer to it than the fields do. */
+.st-card > .st-note {
+  margin: -6px 0 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.st-card > .st-warn {
+  margin: -2px 0 12px;
+}
+.st-card > .mg-list.st-scan {
+  margin-top: 0;
+}
+.st-scan-path {
+  color: var(--t1);
+}
+.st-scan-to {
+  font-size: 12px;
+}
+
+/* Fields. A switch's help, error and sub-control line up under its label (28px switch + 6px gap); a field that
+   hangs on a switch above it is indented under that switch's label. */
+.st-field.st-dep {
+  padding-left: 34px;
+}
+.st-sw > .st-help,
+.st-sw > .st-err,
+.st-sub {
+  padding-left: 34px;
+}
+/* A switch's label is as wide as its text: a click beside it must not flip it. */
+.st-field > .check {
+  align-self: flex-start;
+}
+.st-field.st-off .mg-field-lbl,
+.st-field.st-off .st-unit,
+.st-field.st-off .st-colon {
+  color: var(--off);
+}
+/* `.mg-field > .input` sets the text colour after `.input:disabled` does: a box that is off must look off. */
+.st-field .input:disabled {
+  color: var(--off);
+}
+.st-field .mg-set-lbl-row {
+  min-height: 18px;
+}
+
+.st-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-height: var(--h-ctl);
+}
+.st-row > .check {
+  margin-right: 2px;
+}
+/* Limits (switch + number) line their boxes up, as in qBittorrent's dialog. */
+.st-lim > .check {
+  flex: 0 0 230px;
+}
+.st-num {
+  width: 120px;
+  font-variant-numeric: tabular-nums;
+}
+.st-unit {
+  color: var(--t2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.st-sel {
+  display: inline-flex;
+  width: 320px;
+  max-width: 100%;
+}
+.st-sel > .select {
+  width: 100%;
+}
+.st-sel-sm {
+  width: 96px;
+}
+.st-sel-xs {
+  width: 68px;
+}
+.st-sel-xs .select select {
+  font-variant-numeric: tabular-nums;
+}
+.st-colon {
+  color: var(--t2);
+  font-weight: 500;
+}
+.st-pw > .input {
+  flex: 1;
+  min-width: 0;
+}
+.st-ta {
+  min-height: 0;
+  line-height: 1.5;
+}
+.st-ro {
+  background: var(--panel);
+  color: var(--t2);
+}
+.st-ro:focus {
+  border-color: var(--line);
+  box-shadow: none;
+}
+.st-err {
+  line-height: 1.4;
+}
+
+/* Save bar */
+.st-bar .st-pending {
+  margin: 0 0 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767.98px) {
+  .st-field.st-dep {
+    padding-left: 16px;
+  }
+  .st-sel {
+    width: 100%;
+  }
+  .st-row > .st-sel-sm {
+    width: auto;
+    flex: 1 1 96px;
+  }
+  .st-time > .st-sel-xs {
+    width: auto;
+    flex: 1 1 68px;
+  }
+  .st-row > .st-num {
+    flex: 1 1 96px;
+    max-width: 180px;
+  }
+  /* Limits: the label takes the line, the boxes stay one column at its end. */
+  .st-lim {
+    flex-wrap: nowrap;
+  }
+  .st-lim > .check {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .st-row.st-lim > .st-num {
+    flex: 0 0 88px;
+  }
+  .st-center {
+    padding: 48px 12px;
+  }
+}
