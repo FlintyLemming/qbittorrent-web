@@ -80,6 +80,13 @@
 .tp-it .ti.tp-virtual:not(.on) .tn {
   color: var(--t2);
 }
+/* Tracker trouble entries with torrents in them: red errors, amber warnings (as qBittorrent's own marks). */
+.tp-it .ti.tp-ic-danger:not(.on) .icon {
+  color: var(--danger);
+}
+.tp-it .ti.tp-ic-warn:not(.on) .icon {
+  color: var(--warn);
+}
 .tp-fold {
   position: absolute;
   z-index: 1;
@@ -354,6 +361,26 @@
 .tp-conn .dot {
   margin: 0;
 }
+/* The whole session is paused (qBittorrent 5.3): amber, before the connection, never the first to give way. */
+.tp-paused {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--warn);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .tp-paused:hover {
+    background: var(--hover);
+  }
+}
 .tp-dht,
 .tp-ip,
 .tp-free,
@@ -597,11 +624,13 @@
     color: var(--t3);
   }
 
-  /* The status bar keeps the count and the speeds; the connection shows as its dot (its words stay for screen readers). */
+  /* The status bar keeps the count and the speeds; the connection shows as its dot and a paused session as its icon
+     (their words stay for screen readers). */
   .tp-stat {
     gap: 6px;
   }
-  .tp-conn-l {
+  .tp-conn-l,
+  .tp-paused-l {
     position: absolute;
     width: 1px;
     height: 1px;

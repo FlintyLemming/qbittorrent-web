@@ -47,6 +47,23 @@ export const downloads: readonly Section[] = [
     ],
   },
   {
+    // 5.3+: replaces export_dir / export_dir_fin. Relative folders are inside qBittorrent's data folder.
+    id: 'backup',
+    fields: [
+      { id: 'torrent_files_backup_enabled', kind: 'switch' },
+      { id: 'torrent_files_backup_dir', kind: 'path', pathMode: 'dirs', help: 'h.backup_dir', dependsOn: 'torrent_files_backup_enabled' },
+      { id: 'torrent_files_finished_backup_dir_enabled', kind: 'switch' },
+      {
+        id: 'torrent_files_finished_backup_dir',
+        kind: 'path',
+        pathMode: 'dirs',
+        help: 'h.backup_dir',
+        dependsOn: 'torrent_files_finished_backup_dir_enabled',
+      },
+      { id: 'remove_torrent_file_backup', kind: 'switch' },
+    ],
+  },
+  {
     id: 'files',
     fields: [
       { id: 'preallocate_all', kind: 'switch' },
@@ -71,11 +88,13 @@ export const downloads: readonly Section[] = [
       { id: 'torrent_changed_tmm_enabled', kind: 'select', options: relocate('one') },
       { id: 'save_path_changed_tmm_enabled', kind: 'select', options: relocate('affected') },
       { id: 'category_changed_tmm_enabled', kind: 'select', options: relocate('affected') },
+      // Gone in 5.2: subcategories are always on.
       { id: 'use_subcategories', kind: 'switch' },
       { id: 'use_category_paths_in_manual_mode', kind: 'switch' },
       { id: 'save_path', kind: 'path', pathMode: 'dirs', required: true },
       { id: 'temp_path_enabled', kind: 'switch' },
       { id: 'temp_path', kind: 'path', pathMode: 'dirs', required: true, dependsOn: 'temp_path_enabled' },
+      // Up to 5.2; 5.3 keeps backups instead (the backup card).
       { id: 'export_dir', kind: 'optpath', pathMode: 'dirs' },
       { id: 'export_dir_fin', kind: 'optpath', pathMode: 'dirs' },
     ],
@@ -89,7 +108,19 @@ export const downloads: readonly Section[] = [
       { id: 'mail_notification_sender', kind: 'text', dependsOn: 'mail_notification_enabled' },
       { id: 'mail_notification_email', kind: 'text', dependsOn: 'mail_notification_enabled' },
       { id: 'mail_notification_smtp', kind: 'text', dependsOn: 'mail_notification_enabled' },
+      // Up to 5.2: a switch; 5.3 picks the kind of encryption (SMTPEncryptionType's names).
       { id: 'mail_notification_ssl_enabled', kind: 'switch', dependsOn: 'mail_notification_enabled' },
+      {
+        id: 'mail_notification_encryption_type',
+        kind: 'select',
+        help: true,
+        options: [
+          { value: 'None', label: 'common.none' },
+          { value: 'STARTTLS', label: 'o.smtp.STARTTLS' },
+          { value: 'SMTPS', label: 'o.smtp.SMTPS' },
+        ],
+        dependsOn: 'mail_notification_enabled',
+      },
       { id: 'mail_notification_auth_enabled', kind: 'switch', dependsOn: 'mail_notification_enabled' },
       {
         id: 'mail_notification_username',

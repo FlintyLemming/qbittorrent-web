@@ -165,8 +165,10 @@ export type Reply =
 
 /** 200 with an empty body: what qBittorrent answers to most actions. */
 export const ok = (): Reply => ({ kind: 'text', status: 200, body: '' })
+/** 204 No Content: what Web API 2.11.8+ answers when an action sets no result at all. */
+export const noContent = (): Reply => ({ kind: 'text', status: 204, body: '' })
 export const text = (body: string, status = 200): Reply => ({ kind: 'text', status, body })
-export const json = (body: unknown): Reply => ({ kind: 'json', status: 200, body })
+export const json = (body: unknown, status = 200): Reply => ({ kind: 'json', status, body })
 export const bytes = (body: Uint8Array, type: string, headers?: Record<string, string>): Reply => ({ kind: 'bytes', status: 200, body, type, headers })
 
 export function send(res: ServerResponse, r: Reply): void {
@@ -183,10 +185,15 @@ export function send(res: ServerResponse, r: Reply): void {
     type = r.type
   }
   res.statusCode = r.status
-  res.setHeader('Content-Type', type)
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   for (const [k, v] of Object.entries(r.headers ?? {})) res.setHeader(k, v)
+  if (r.status === 204) {
+    // No body, so no Content-Type or Content-Length either (as qBittorrent, and RFC 9110 for the length).
+    res.end()
+    return
+  }
+  res.setHeader('Content-Type', type)
   res.setHeader('Content-Length', typeof payload === 'string' ? Buffer.byteLength(payload) : payload.length)
   res.end(payload)
 }

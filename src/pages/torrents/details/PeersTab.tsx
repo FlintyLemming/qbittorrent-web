@@ -1,7 +1,6 @@
 import { createComputed, createMemo, Show } from 'solid-js'
 import { createStore, reconcile } from 'solid-js/store'
 import * as api from '~/api'
-import type { Peer } from '~/api/types'
 import { t } from '~/i18n'
 import { reportError } from '~/lib/errors'
 import { formatPercent, formatSize, formatSpeed } from '~/lib/format'
@@ -16,16 +15,31 @@ import { toast } from '~/ui/Toast'
 import { GlyphButton } from './controls'
 import { inputDialog } from './dialogs'
 import { tableLayout } from './layout'
-import { addPeersResult, emptyPeers, flagEmoji, mergePeers, parsePeerList, peerAddress, sortPeers, type PeerState } from './peers'
+import {
+  addPeersResult,
+  emptyPeers,
+  flagEmoji,
+  isI2P,
+  mergePeers,
+  parsePeerList,
+  peerText,
+  shortI2P,
+  sortPeers,
+  type PeerRow,
+  type PeerState,
+} from './peers'
 import { createPolled } from './poller'
 import type { TabProps } from './slot'
 import { createTableSel, isModLetter, sameList, shortcutLabel } from './tablesel'
 import { TableView } from './TableView'
 import { copyAndTell, pollable } from './util'
 
-const NUMERIC = new Set(['progress', 'dl_speed', 'up_speed', 'downloaded', 'uploaded', 'relevance'])
+const NUMERIC = new Set(['progress', 'dl_speed', 'up_speed', 'downloaded', 'uploaded', 'relevance', 'contribution'])
 
-/** 用户: the connected peers from sync/torrentPeers (incremental by rid), with add, copy and ban. */
+/**
+ * 用户: the connected peers from sync/torrentPeers (incremental by rid), with add, copy and ban. I2P peers (Web API 2.13+)
+ * show their destination instead of an address and cannot be banned; a resolved host name (2.15.1+) follows the IP.
+ */
 export function PeersTab(props: TabProps) {
   // No cache: the next answer must start from rid 0, or the server's diff would be against a state we no longer hold.
   const polled = createPolled<PeerState>({
@@ -36,7 +50,7 @@ export function PeersTab(props: TabProps) {
       return mergePeers(base, await api.sync.torrentPeers(hash, base.rid, signal))
     },
   })
-  const [items, setItems] = createStore<Record<string, Peer>>({})
+  const [items, setItems] = createStore<Record<string, PeerRow>>({})
   // Before the rows render, so a new row never shows a blank peer first.
   createComputed(() => setItems(reconcile(polled.data()?.peers ?? {})))
   const showFlags = () => !!polled.data()?.showFlags
@@ -44,11 +58,12 @@ export function PeersTab(props: TabProps) {
   const layout = tableLayout('peers', (col) => NUMERIC.has(col))
   const order = createMemo(() => sortPeers(polled.data()?.peers ?? {}, layout.sort()), [], { equals: sameList })
   const ts = createTableSel(order)
-  const addr = (k: string) => {
-    const p = items[k]
-    return p?.ip ? peerAddress(p.ip, p.port) : k
-  }
+  const addr = (k: string) => peerText(items[k], k)
   const chosen = createMemo(() => ts.keys().map(addr))
+  /** The selected peers transfer/banPeers can ban: those with an IP address (not I2P ones). */
+  const bannable = createMemo(() => ts.keys().filter((k) => !isI2P(items[k])).map(addr))
+  // Web API 2.16 sends each peer's contribution.
+  const hasContribution = createMemo(() => Object.values(polled.data()?.peers ?? {}).some((p) => p.contribution !== undefined))
 
   const add = () => {
     const hash = props.hash
@@ -81,7 +96,7 @@ export function PeersTab(props: TabProps) {
   }
 
   const ban = async () => {
-    const peers = chosen()
+    const peers = bannable()
     if (!peers.length) return
     const ok = await confirmDialog({
       title: t('details.pr.ban_title'),
@@ -104,7 +119,7 @@ export function PeersTab(props: TabProps) {
     { id: 'add', label: t('details.pr.add'), icon: 'plus', onSelect: add },
     { id: 'copy', label: t('details.pr.copy'), icon: 'copy', shortcut: shortcutLabel('C'), disabled: !chosen().length, onSelect: copy },
     { separator: true },
-    { id: 'ban', label: t('details.pr.ban'), danger: true, disabled: !chosen().length, onSelect: () => void ban() },
+    { id: 'ban', label: t('details.pr.ban'), danger: true, disabled: !bannable().length, onSelect: () => void ban() },
   ]
 
   props.slot.use(
@@ -115,7 +130,7 @@ export function PeersTab(props: TabProps) {
         </Button>
       </Show>
       <IconButton icon="copy" label={t('details.pr.copy')} disabled={!chosen().length} onClick={copy} />
-      <GlyphButton glyph="ban" label={t('details.pr.ban')} disabled={!chosen().length} onClick={() => void ban()} />
+      <GlyphButton glyph="ban" label={t('details.pr.ban')} disabled={!bannable().length} onClick={() => void ban()} />
     </>,
   )
 
@@ -128,12 +143,39 @@ export function PeersTab(props: TabProps) {
       </span>
     )
   }
+  /**
+   * The address: the IP (with the port on a phone, which has no port column) and, when the server resolved one, the
+   * host name; an I2P peer's destination, shortened.
+   */
+  const address = (k: string, withPort = false) => {
+    const p = () => items[k]
+    return (
+      <Show when={!isI2P(p())} fallback={<span class="td-i2p">{shortI2P(p()?.i2p_dest ?? k)}</span>}>
+        <span class="td-ip">{withPort ? addr(k) : p()?.ip || k}</span>
+        <Show when={p()?.host_name}>
+          <span class="td-host">{p()?.host_name}</span>
+        </Show>
+      </Show>
+    )
+  }
+  const addressTitle = (k: string): string => {
+    const p = items[k]
+    return p?.host_name && !isI2P(p) ? `${addr(k)} (${p.host_name})` : addr(k)
+  }
   const speeds = (k: string) => `↓ ${formatSpeed(items[k]?.dl_speed ?? 0)}  ↑ ${formatSpeed(items[k]?.up_speed ?? 0)}`
 
   const wide = (): Column<string>[] => {
     const cols: Column<string>[] = [
-      { id: 'ip', label: t('details.pr.address'), width: 150, sortable: true, render: (k) => items[k]?.ip ?? k, cellTitle: (k) => addr(k) },
-      { id: 'port', label: t('details.pr.port'), width: 64, align: 'right', muted: true, sortable: true, render: (k) => String(items[k]?.port ?? '') },
+      { id: 'ip', label: t('details.pr.address'), width: 150, sortable: true, render: (k) => address(k), cellTitle: addressTitle },
+      {
+        id: 'port',
+        label: t('details.pr.port'),
+        width: 64,
+        align: 'right',
+        muted: true,
+        sortable: true,
+        render: (k) => (isI2P(items[k]) ? '' : String(items[k]?.port ?? '')),
+      },
       { id: 'connection', label: t('details.pr.connection'), width: 80, sortable: true, render: (k) => items[k]?.connection ?? '' },
       {
         id: 'flags',
@@ -151,8 +193,26 @@ export function PeersTab(props: TabProps) {
       { id: 'downloaded', label: t('details.pr.downloaded'), width: 88, align: 'right', muted: true, sortable: true, render: (k) => formatSize(items[k]?.downloaded ?? 0) },
       { id: 'uploaded', label: t('details.pr.uploaded'), width: 88, align: 'right', muted: true, sortable: true, render: (k) => formatSize(items[k]?.uploaded ?? 0) },
       { id: 'relevance', label: t('details.pr.relevance'), width: 72, align: 'right', muted: true, sortable: true, render: (k) => formatPercent(items[k]?.relevance ?? 0) },
-      { id: 'files', label: t('details.pr.files'), width: 200, sortable: true, render: (k) => items[k]?.files ?? '', cellTitle: (k) => items[k]?.files || undefined },
+      {
+        id: 'files',
+        label: t('details.pr.files'),
+        width: 200,
+        sortable: true,
+        // The files of the piece being downloaded, one per line.
+        render: (k) => (items[k]?.files ?? '').replace(/\n/g, '; '),
+        cellTitle: (k) => items[k]?.files || undefined,
+      },
     ]
+    if (hasContribution())
+      cols.splice(cols.length - 1, 0, {
+        id: 'contribution',
+        label: t('details.pr.contribution'),
+        width: 72,
+        align: 'right',
+        muted: true,
+        sortable: true,
+        render: (k) => formatPercent(items[k]?.contribution ?? 0),
+      })
     // Countries only when the server resolves them (its "resolve peer countries" option).
     if (showFlags()) cols.unshift({ id: 'country', label: t('details.pr.country_short'), title: t('details.pr.country'), width: 56, align: 'center', sortable: true, render: flag })
     return cols
@@ -169,7 +229,9 @@ export function PeersTab(props: TabProps) {
         <div class="td-two">
           <div class="td-l1">
             <Show when={showFlags()}>{flag(k)}</Show>
-            <span class="td-addr">{addr(k)}</span>
+            <span class="td-addr" title={addressTitle(k)}>
+              {address(k, true)}
+            </span>
             <span class="td-msg">{items[k]?.client}</span>
           </div>
           <div class="td-l2">

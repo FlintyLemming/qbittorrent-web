@@ -1,7 +1,8 @@
 import { createUniqueId, For, Show } from 'solid-js'
+import type { ShareLimitAction, ShareLimitsMode } from '~/api/types'
 import { t } from '~/i18n'
-import { Checkbox, Radio, TextInput } from '~/ui/Field'
-import type { ShareError, ShareForm } from './limits'
+import { Checkbox, Radio, Select, TextInput } from '~/ui/Field'
+import { SHARE_ACTIONS, SHARE_LIMITS_MODES, type ShareError, type ShareForm } from './limits'
 
 /** Small pieces the torrent dialogs share (the busy/error footer is ~/ui/Dialog's createSubmit + DialogFoot). */
 
@@ -87,17 +88,41 @@ export function LimitInput(props: { value: string; onInput: (v: string) => void;
   )
 }
 
-/** Share limits: the global ones, none, or the ratio / seeding time / inactive seeding time ticked here. */
+const ACTION_KEYS = {
+  Default: 'actions.share_default',
+  Stop: 'actions.share_act_stop',
+  Remove: 'actions.share_act_remove',
+  RemoveWithContent: 'actions.share_act_remove_content',
+  EnableSuperSeeding: 'actions.share_act_super_seeding',
+} as const satisfies Record<ShareLimitAction, string>
+
+const LIMITS_MODE_KEYS = {
+  Default: 'actions.share_default',
+  MatchAny: 'actions.share_match_any',
+  MatchAll: 'actions.share_match_all',
+} as const satisfies Record<ShareLimitsMode, string>
+
+/**
+ * Share limits: the global ones, none, or the ratio / seeding time / inactive seeding time ticked here; on newer servers
+ * also whether any or all limits must be reached and what happens then. Those two belong to the torrent whichever limits
+ * apply (as in qBittorrent's own editor), so they stay enabled with the global limits; with no limit nothing reaches them.
+ */
 export function ShareLimitsFields(props: {
   form: ShareForm
   onChange: (patch: Partial<ShareForm>) => void
   /** Inactive seeding time (qBittorrent 4.6+). */
   inactive: boolean
+  /** What happens when a limit is reached (Web API 2.12+, qBittorrent 5.2). */
+  showAction?: boolean
+  /** Whether any or all limits must be reached (Web API 2.15.3+, qBittorrent 5.3). */
+  showLimitsMode?: boolean
   disabled?: boolean
   invalid?: ShareError | null
 }) {
   const name = createUniqueId()
+  const ids = { action: createUniqueId(), limitsMode: createUniqueId() }
   const custom = () => props.form.mode === 'custom' && !props.disabled
+  const reachable = () => props.form.mode !== 'unlimited' && !props.disabled
   return (
     <div class="ta-share">
       <div class="ta-share-modes" role="radiogroup" aria-label={t('actions.share_limits')}>
@@ -140,6 +165,34 @@ export function ShareLimitsFields(props: {
           />
         </Show>
       </div>
+      <Show when={props.showAction || props.showLimitsMode}>
+        <div class="ta-share-after">
+          <Show when={props.showLimitsMode}>
+            <label class="ta-share-k" classList={{ disabled: !reachable() }} for={ids.limitsMode}>
+              {t('actions.share_limits_mode')}
+            </label>
+            <Select
+              id={ids.limitsMode}
+              value={props.form.limitsMode}
+              disabled={!reachable()}
+              options={SHARE_LIMITS_MODES.map((v) => ({ value: v, label: t(LIMITS_MODE_KEYS[v]) }))}
+              onChange={(v) => props.onChange({ limitsMode: v as ShareLimitsMode })}
+            />
+          </Show>
+          <Show when={props.showAction}>
+            <label class="ta-share-k" classList={{ disabled: !reachable() }} for={ids.action}>
+              {t('actions.share_action')}
+            </label>
+            <Select
+              id={ids.action}
+              value={props.form.action}
+              disabled={!reachable()}
+              options={SHARE_ACTIONS.map((v) => ({ value: v, label: t(ACTION_KEYS[v]) }))}
+              onChange={(v) => props.onChange({ action: v as ShareLimitAction })}
+            />
+          </Show>
+        </div>
+      </Show>
     </div>
   )
 }

@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { Preferences } from '~/api/types'
 import { isDirect, movedWebUiUrl } from '~/pages/settings/address'
 import { proxyOptions } from '~/pages/settings/fields/connection'
-import { ALL_CHECKS, ALL_FIELDS, fieldById, groupOf, groupsOf } from '~/pages/settings/groups'
+import { ALL_CHECKS, ALL_FIELDS, fieldById, groupOf, groupsOf, SECTIONS } from '~/pages/settings/groups'
+import { maskApiKey } from '~/pages/settings/apikey'
 import {
   assess,
+  buildAllows,
+  extraPresent,
   fieldError,
   formatNumber,
   initialDraft,
@@ -231,8 +234,8 @@ describe('presence and conditions', () => {
     expect(isPresent(def('start_paused_enabled'), PREFS)).toBe(false)
     expect(isPresent(def('start_paused_enabled'), { start_paused_enabled: true })).toBe(true)
     expect(isPresent(def('web_ui_password'), {})).toBe(false)
-    // 5.0 names the Python path "python"; SSL torrents and the URL tracker list come with 5.0 and 5.1.
-    expect(isPresent(def('python'), { python: '' })).toBe(true)
+    // The Python path is "python_executable_path" (5.0+); SSL torrents and the URL tracker list come with 5.0 and 5.1.
+    expect(isPresent(def('python_executable_path'), { python_executable_path: '' })).toBe(true)
     expect(isPresent(def('ssl_listen_port'), { ssl_enabled: false, ssl_listen_port: 41503 })).toBe(true)
     expect(isPresent(def('add_trackers_url'), PREFS)).toBe(false)
     expect(Object.keys(initialDraft(ALL_FIELDS, PREFS))).not.toContain('use_unwanted_folder')
@@ -365,5 +368,203 @@ describe('helpers', () => {
 
   it('says 停止 for the seeding-limit action on every server version', () => {
     expect(def('max_ratio_act').options).toContainEqual({ value: '0', label: 'o.share.stop' })
+  })
+})
+
+/** A slice of qBittorrent 5.3's app/preferences (Web API 2.16.2), as appcontroller.cpp at release-5.3.0 writes it. */
+const PREFS_53: Preferences = {
+  save_path: '/downloads',
+  // export_dir / export_dir_fin are gone (2.16.0): backups replace them.
+  torrent_files_backup_enabled: false,
+  torrent_files_backup_dir: 'backup',
+  torrent_files_finished_backup_dir_enabled: true,
+  torrent_files_finished_backup_dir: '/torrents/done',
+  remove_torrent_file_backup: false,
+  // use_subcategories is gone (2.15.0); mail_notification_ssl_enabled became an encryption type (2.16.0).
+  mail_notification_enabled: true,
+  mail_notification_smtp: 'smtp.example.com',
+  mail_notification_encryption_type: 'SMTPS',
+  max_ratio_enabled: false,
+  max_ratio: -1,
+  max_seeding_time_enabled: false,
+  max_seeding_time: -1,
+  max_inactive_seeding_time_enabled: true,
+  max_inactive_seeding_time: 60,
+  share_limits_mode: 'MatchAny',
+  max_ratio_act: 0,
+  web_ui_username: 'admin',
+  web_ui_session_timeout: 3600,
+  web_ui_sessions_count_limit: 0,
+  web_ui_api_key: '',
+  confirm_torrent_deletion: true,
+  confirm_remove_all_tags: true,
+  confirm_remove_tracker_from_all_torrents: true,
+  store_search_jobs: false,
+  store_search_job_results: false,
+  python_executable_path: '',
+  start_paused: false,
+  shutdown_timeout: -1,
+  seeding_outgoing_connections: true,
+  enable_multi_connections_from_same_peer_id: false,
+  max_outstanding_block_requests: 2000,
+  webtorrent_stun_server: 'stun.l.google.com:19302',
+  i2p_enabled: false,
+  i2p_pex_enabled: false,
+  i2p_inbound_length_variance: 0,
+  i2p_outbound_length_variance: 0,
+}
+
+describe('seeding limits on every server version', () => {
+  const limits = ['max_ratio', 'max_seeding_time', 'max_inactive_seeding_time'] as const
+  const flag = (id: string) => `${id}_enabled`
+
+  it('sends the value with the flag when a limit is turned on without touching the number', () => {
+    // 5.2+ sets the limit from the value key (the flag is read only when false); up to 5.1 the flag reads the value
+    // key beside it and takes 0 when it is missing. Both keys together work on both.
+    for (const prefs of [PREFS, PREFS_53]) {
+      const initial = initialDraft(ALL_FIELDS, prefs)
+      for (const id of limits) {
+        if (initial[id]?.on) continue
+        const a = assess(ALL_FIELDS, ALL_CHECKS, prefs, initial, edits(initial, { [id]: { on: true } }))
+        const shown = Number(initial[id]?.text)
+        expect(a.payload, id).toEqual({ [flag(id)]: true, [id]: shown })
+        // The number shown while off is qBittorrent's own default, never the -1 the server sent.
+        expect(shown, id).toBeGreaterThanOrEqual(0)
+      }
+    }
+  })
+
+  it('sends the flag with a value changed while the limit is on', () => {
+    const initial = initialDraft(ALL_FIELDS, PREFS_53)
+    const a = assess(ALL_FIELDS, ALL_CHECKS, PREFS_53, initial, edits(initial, { max_inactive_seeding_time: { text: '90' } }))
+    expect(a.payload).toEqual({ max_inactive_seeding_time_enabled: true, max_inactive_seeding_time: 90 })
+    const ratio = initialDraft(ALL_FIELDS, { max_ratio_enabled: true, max_ratio: 2 })
+    const b = assess(ALL_FIELDS, ALL_CHECKS, { max_ratio_enabled: true, max_ratio: 2 }, ratio, edits(ratio, { max_ratio: { text: '1.5' } }))
+    expect(b.payload).toEqual({ max_ratio_enabled: true, max_ratio: 1.5 })
+  })
+
+  it('sends only the false flag when a limit is turned off', () => {
+    const initial = initialDraft(ALL_FIELDS, PREFS_53)
+    const a = assess(ALL_FIELDS, ALL_CHECKS, PREFS_53, initial, edits(initial, { max_inactive_seeding_time: { on: false } }))
+    expect(a.payload).toEqual({ max_inactive_seeding_time_enabled: false })
+  })
+
+  it('chooses how the limits combine on 5.3 only, and the action by number everywhere', () => {
+    expect(isPresent(def('share_limits_mode'), PREFS_53)).toBe(true)
+    expect(isPresent(def('share_limits_mode'), PREFS)).toBe(false)
+    expect(def('share_limits_mode').options).toEqual([
+      { value: 'MatchAny', label: 'o.share_mode.MatchAny' },
+      { value: 'MatchAll', label: 'o.share_mode.MatchAll' },
+    ])
+    expect(toApi(def('share_limits_mode'), { on: false, text: 'MatchAll' }, 'MatchAny')).toEqual({ share_limits_mode: 'MatchAll' })
+    // ShareLimitAction: Stop 0, Remove 1, EnableSuperSeeding 2, RemoveWithContent 3 (sharelimits.h), in the official order.
+    const opts = def('max_ratio_act').options
+    expect(Array.isArray(opts) && opts.map((o) => o.value)).toEqual(['0', '1', '3', '2'])
+    expect(toApi(def('max_ratio_act'), { on: false, text: '2' }, 0)).toEqual({ max_ratio_act: 2 })
+    // Both wait for a limit to be on.
+    const d = initialDraft(ALL_FIELDS, { ...PREFS_53, max_inactive_seeding_time_enabled: false })
+    const defOf = (id: string) => (d[id] ? fieldById(id) : undefined)
+    expect(isEnabled(def('share_limits_mode'), (id) => d[id], defOf)).toBe(false)
+    expect(isEnabled(def('max_ratio_act'), (id) => d[id], defOf)).toBe(false)
+  })
+})
+
+describe('qBittorrent 5.3 preferences', () => {
+  const shown = (prefs: Preferences) => new Set(ALL_FIELDS.filter((f) => isPresent(f, prefs)).map((f) => f.id))
+
+  it('shows the new settings and hides the ones that are gone', () => {
+    const on53 = shown(PREFS_53)
+    for (const id of [
+      'torrent_files_backup_enabled',
+      'torrent_files_backup_dir',
+      'torrent_files_finished_backup_dir_enabled',
+      'torrent_files_finished_backup_dir',
+      'remove_torrent_file_backup',
+      'mail_notification_encryption_type',
+      'share_limits_mode',
+      'web_ui_sessions_count_limit',
+      'confirm_torrent_deletion',
+      'confirm_remove_all_tags',
+      'confirm_remove_tracker_from_all_torrents',
+      'store_search_jobs',
+      'store_search_job_results',
+      'python_executable_path',
+      'start_paused',
+      'shutdown_timeout',
+      'seeding_outgoing_connections',
+      'enable_multi_connections_from_same_peer_id',
+      'max_outstanding_block_requests',
+      'webtorrent_stun_server',
+      'i2p_pex_enabled',
+      'i2p_inbound_length_variance',
+      'i2p_outbound_length_variance',
+    ])
+      expect(on53.has(id), id).toBe(true)
+    for (const id of ['export_dir', 'export_dir_fin', 'use_subcategories', 'mail_notification_ssl_enabled']) expect(on53.has(id), id).toBe(false)
+    // And the other way round on 5.0.
+    const on50 = shown(PREFS)
+    expect(on50.has('export_dir')).toBe(true)
+    expect(on50.has('torrent_files_backup_enabled')).toBe(false)
+    expect(on50.has('mail_notification_encryption_type')).toBe(false)
+  })
+
+  it('reads and writes the new kinds of value', () => {
+    // SMTPEncryptionType by name.
+    expect(toEdit(def('mail_notification_encryption_type'), PREFS_53)).toEqual({ on: false, text: 'SMTPS' })
+    expect(toApi(def('mail_notification_encryption_type'), { on: false, text: 'STARTTLS' }, 'SMTPS')).toEqual({
+      mail_notification_encryption_type: 'STARTTLS',
+    })
+    // Backup folders: a switch and a path each, the path only while its switch is on; relative paths are fine.
+    const d = initialDraft(ALL_FIELDS, PREFS_53)
+    const defOf = (id: string) => (d[id] ? fieldById(id) : undefined)
+    expect(isEnabled(def('torrent_files_backup_dir'), (id) => d[id], defOf)).toBe(false)
+    expect(isEnabled(def('torrent_files_finished_backup_dir'), (id) => d[id], defOf)).toBe(true)
+    const a = assess(ALL_FIELDS, ALL_CHECKS, PREFS_53, d, edits(d, { torrent_files_backup_enabled: { on: true }, torrent_files_backup_dir: { text: 'mine' } }))
+    expect(a.errors.size).toBe(0)
+    expect(a.payload).toEqual({ torrent_files_backup_enabled: true, torrent_files_backup_dir: 'mine' })
+    // -1 is a valid shutdown timeout; 0 sessions means unlimited; I2P length variance goes below zero.
+    expect(fieldError(def('shutdown_timeout'), { on: false, text: '-1' })).toBeNull()
+    expect(fieldError(def('shutdown_timeout'), { on: false, text: '-2' })).toEqual({ key: 'err.min', params: { min: -1 } })
+    expect(fieldError(def('web_ui_sessions_count_limit'), { on: false, text: '0' })).toBeNull()
+    expect(fieldError(def('i2p_inbound_length_variance'), { on: false, text: '-3' })).toBeNull()
+    expect(fieldError(def('i2p_inbound_length_variance'), { on: false, text: '8' })).toEqual({ key: 'err.range', params: { min: -7, max: 7 } })
+  })
+
+  it('shows the API key card only where the server has a key setting', () => {
+    const card = Object.values(SECTIONS)
+      .flat()
+      .find((s) => s.extra === 'api-key')
+    expect(card).toBeDefined()
+    expect(extraPresent(card!, PREFS_53)).toBe(true)
+    expect(extraPresent(card!, PREFS)).toBe(false)
+    expect(maskApiKey('qbt_abcdefghijklmnopqrstuvwxyz012345')).toBe(`qbt_${'•'.repeat(26)}012345`)
+    expect(maskApiKey('short')).toBe('•••••')
+  })
+})
+
+describe('build gating', () => {
+  it('hides what the server’s libtorrent or platform has no use for, as qBittorrent’s own options page does', () => {
+    const lt2011 = { libtorrent: '2.0.11.0', platform: 'linux' }
+    const lt21 = { libtorrent: '2.1.0.0', platform: 'windows' }
+    const lt12 = { libtorrent: '1.2.20.0', platform: 'windows' }
+    expect(buildAllows(def('webtorrent_stun_server'), lt2011)).toBe(false)
+    expect(buildAllows(def('webtorrent_stun_server'), lt21)).toBe(true)
+    expect(buildAllows(def('i2p_pex_enabled'), lt2011)).toBe(false)
+    expect(buildAllows(def('enable_multi_connections_from_same_peer_id'), lt2011)).toBe(false)
+    expect(buildAllows(def('enable_multi_connections_from_same_peer_id'), { libtorrent: '2.0.13.0' })).toBe(true)
+    expect(buildAllows(def('i2p_inbound_length_variance'), { libtorrent: '2.0.12.0' })).toBe(true)
+    expect(buildAllows(def('i2p_enabled'), lt12)).toBe(false)
+    expect(buildAllows(def('i2p_enabled'), lt2011)).toBe(true)
+    expect(buildAllows(def('disk_cache'), lt12)).toBe(true)
+    expect(buildAllows(def('disk_cache'), lt2011)).toBe(false)
+    expect(buildAllows(def('memory_working_set_limit'), lt2011)).toBe(false) // Linux
+    expect(buildAllows(def('memory_working_set_limit'), lt21)).toBe(true)
+    expect(buildAllows(def('mark_of_the_web'), lt2011)).toBe(false)
+    expect(buildAllows(def('mark_of_the_web'), lt21)).toBe(true)
+    // Not knowing the build (a failed request, 4.x without `platform`) hides nothing.
+    expect(buildAllows(def('webtorrent_stun_server'), null)).toBe(true)
+    expect(buildAllows(def('mark_of_the_web'), { libtorrent: '2.0.11.0' })).toBe(true)
+    expect(buildAllows(def('webtorrent_stun_server'), { libtorrent: 'unknown' })).toBe(true)
+    expect(buildAllows(def('save_path'), lt12)).toBe(true)
   })
 })

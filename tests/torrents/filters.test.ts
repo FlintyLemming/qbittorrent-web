@@ -5,8 +5,11 @@ import {
   DEFAULT_FILTERS,
   filterTorrents,
   hashesFor,
+  hasTrackerStatuses,
   isFiltered,
+  isTrackerStatus,
   sideCounts,
+  TRACKER_STATUSES,
   textMatcher,
   trackerIndexFromMap,
   trackerIndexFromTorrents,
@@ -88,6 +91,44 @@ describe('filters', () => {
       trackers: trackerIndexFromMap({ 'udp://tracker.example.org:1337/announce': ['w'] }, () => true, l),
     }
     expect(ids({ tracker: '' }, fromMap)).toEqual(['none', 'old'])
+  })
+
+  it('filters by tracker trouble with the maindata flags (Web API 2.11.7+), as the official WebUI does', () => {
+    const l = [
+      torrent('err', { tracker: 'udp://a.example:1/announce', trackers_count: 1, has_tracker_error: true, has_other_announce_error: false, has_tracker_warning: false }),
+      torrent('both', { tracker: '', trackers_count: 2, has_tracker_error: true, has_other_announce_error: true, has_tracker_warning: true }),
+      torrent('warn', { tracker: 'udp://a.example:1/announce', trackers_count: 1, has_tracker_error: false, has_other_announce_error: false, has_tracker_warning: true }),
+      torrent('ok', { tracker: 'udp://a.example:1/announce', trackers_count: 1, has_tracker_error: false, has_other_announce_error: false, has_tracker_warning: false }),
+      // Not announced yet: qBittorrent may send null for the flags.
+      torrent('new', { trackers_count: 1, has_tracker_error: null as unknown as boolean }),
+      // An older server: no flags at all.
+      torrent('old', { tracker: 'udp://a.example:1/announce' }),
+    ]
+    const c: FilterContext = { subcategories: false, trackers: trackerIndexFromTorrents(l) }
+    const ids = (tracker: string) => filterTorrents(l, { ...DEFAULT_FILTERS, tracker }, c).map((t) => t.hash)
+    expect(ids('#error')).toEqual(['err', 'both'])
+    expect(ids('#other')).toEqual(['both'])
+    expect(ids('#warning')).toEqual(['both', 'warn'])
+    // A trouble entry is no host: the host filter and 无跟踪器 work as before beside them.
+    expect(ids('a.example')).toEqual(['err', 'warn', 'ok', 'old'])
+    expect(ids('')).toEqual([])
+    expect(sideCounts(l, c).trackerStatus).toEqual({ '#error': 2, '#other': 1, '#warning': 2 })
+    expect(hashesFor(l, { tracker: '#warning' }, c)).toEqual(['both', 'warn'])
+    expect(sideCounts(list, ctx()).trackerStatus).toEqual({ '#error': 0, '#other': 0, '#warning': 0 })
+  })
+
+  it('tells tracker trouble entries from hosts, and when the server has them', () => {
+    expect(TRACKER_STATUSES.every(isTrackerStatus)).toBe(true)
+    expect(isTrackerStatus('tracker.example.org')).toBe(false)
+    expect(isTrackerStatus('')).toBe(false)
+    expect(isTrackerStatus(null)).toBe(false)
+    expect(validFilters({ ...DEFAULT_FILTERS, tracker: '#error' })).toBe(true)
+    // By version (2.11.7+), or by the flags on a torrent whatever the version says.
+    expect(hasTrackerStatuses(true, undefined)).toBe(true)
+    expect(hasTrackerStatuses(false, undefined)).toBe(false)
+    expect(hasTrackerStatuses(false, torrent('old'))).toBe(false)
+    expect(hasTrackerStatuses(false, torrent('new', { has_tracker_error: false }))).toBe(true)
+    expect(hasTrackerStatuses(false, { has_tracker_error: null as unknown as boolean })).toBe(true)
   })
 
   it('matches every word of the text, in any case and order', () => {

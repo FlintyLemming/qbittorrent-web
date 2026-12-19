@@ -55,6 +55,7 @@ const enCommon: Record<keyof typeof zhCommon, string> = {
   'app.page_failed_hint': 'The network may have dropped or the WebUI was updated. Reload and try again.',
   'app.reload': 'Reload',
   'app.load_failed': 'Cannot reach qBittorrent',
+  'app.title_paused': '[PAUSED]',
   'app.shutdown_title': 'qBittorrent has shut down',
   'app.shutdown_hint': 'The service has stopped. Start qBittorrent again on the server to continue.',
   'nav.torrents': 'Torrents',

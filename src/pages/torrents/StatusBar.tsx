@@ -1,8 +1,10 @@
 import { onCleanup, Show } from 'solid-js'
 import { t, type DictKey } from '~/i18n'
 import { formatLimit, formatSize, formatSpeed } from '~/lib/format'
+import { resumeSession } from '~/api/transfer'
+import { reportError } from '~/lib/errors'
 import { pref } from '~/state/qbprefs'
-import { sync } from '~/state/sync'
+import { sync, syncNow } from '~/state/sync'
 import { Button, IconButton } from '~/ui/Button'
 import { Counted, StatusDot } from '~/ui/Feedback'
 import { returnFocus } from '~/ui/focus'
@@ -33,6 +35,31 @@ function Connection() {
   )
 }
 
+/**
+ * qBittorrent 5.3 (Web API 2.16.2) can pause its whole session (transfer/pauseSession): maindata's `session_state` is
+ * then true (it is the session's "is paused"; older servers do not send it). Nothing moves until it is resumed, so the
+ * status bar says so, as qBittorrent marks its window title "[PAUSED]".
+ */
+const sessionPaused = (): boolean => sync.server.session_state === true
+
+/** The paused-session mark is also its way out: a click resumes the session (transfer/resumeSession). */
+function SessionPaused() {
+  const resume = async () => {
+    try {
+      await resumeSession()
+      await syncNow()
+    } catch (e) {
+      reportError(e)
+    }
+  }
+  return (
+    <button type="button" class="tp-paused" title={`${t('torrents.session_paused_hint')}\n${t('torrents.session_resume')}`} onClick={() => void resume()}>
+      <Icon name="pause" size={12} />
+      <span class="tp-paused-l">{t('torrents.session_paused')}</span>
+    </button>
+  )
+}
+
 /** The external address(es) qBittorrent last saw, when its "show external IP in the status bar" option is on. */
 const externalIp = (): string =>
   pref('status_bar_external_ip', false)
@@ -58,8 +85,8 @@ function Rate(props: { dir: 'dl' | 'ul' }) {
 }
 
 /**
- * The 28px status bar (openlist-web's): how many torrents and how many selected on the left; connection, DHT nodes,
- * free space, the two speeds and the alternative-speed switch on the right.
+ * The 28px status bar (openlist-web's): how many torrents and how many selected on the left; a paused session,
+ * connection, DHT nodes, free space, the two speeds and the alternative-speed switch on the right.
  */
 export function StatusBar(props: StatusBarProps) {
   const alt = () => sync.server.use_alt_speed_limits
@@ -75,6 +102,9 @@ export function StatusBar(props: StatusBarProps) {
       </Show>
       <span class="stat-sp" />
       <Show when={sync.ready}>
+        <Show when={sessionPaused()}>
+          <SessionPaused />
+        </Show>
         <Connection />
         <span class="tp-dht">{t('torrents.dht', { n: sync.server.dht_nodes })}</span>
         <Show when={externalIp()}>{(ip) => <span class="tp-ip">{t('torrents.external_ip', { ip: ip() })}</span>}</Show>

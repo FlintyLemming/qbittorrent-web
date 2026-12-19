@@ -56,6 +56,19 @@ describe('sorting', () => {
     expect(when(1_700_000_000)).toBe(1_700_000_000)
   })
 
+  it('sorts share limit settings in the order qBittorrent lists them, Default first and missing ones before', () => {
+    const l = [
+      torrent('s1', { name: 'a', share_limit_action: 'EnableSuperSeeding', share_limits_mode: 'MatchAll' }),
+      torrent('s2', { name: 'b', share_limit_action: 'Stop', share_limits_mode: 'Default' }),
+      torrent('s3', { name: 'c', share_limit_action: 'Default', share_limits_mode: 'MatchAny' }),
+      torrent('s4', { name: 'd' }),
+    ]
+    const r = nameRanks(l)
+    const by = (col: string) => sortTorrents(l, col, false, (t) => r.get(t.hash)!).map((t) => t.hash)
+    expect(by('share_limit_action')).toEqual(['s4', 's3', 's2', 's1'])
+    expect(by('share_limits_mode')).toEqual(['s4', 's2', 's3', 's1'])
+  })
+
   it('has a sort key for every column but the name', () => {
     expect(COLUMN_IDS.filter((id) => id !== 'name' && !SORT_KEYS[id])).toEqual([])
   })

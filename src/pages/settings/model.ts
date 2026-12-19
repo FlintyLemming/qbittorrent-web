@@ -1,4 +1,5 @@
 import type { DirectoryMode, Preferences } from '~/api/types'
+import { compareVersions } from '~/api/version'
 
 /**
  * The declarative model of the settings forms. A field is one control; it reads and writes one API key, or a few that
@@ -86,6 +87,15 @@ export interface FieldDef {
   action?: 'random-port'
   /** Id of a select shown on this field's row (file_log_age + file_log_age_type); that field is not listed itself. */
   companion?: string
+  /**
+   * The libtorrent the server is built with must be at least this version (`lt`) or older than `ltBelow`: qBittorrent
+   * sends every key whatever its build, and its own options page hides the ones that do nothing.
+   */
+  lt?: string
+  ltBelow?: string
+  /** Only on these platforms (app/buildInfo's `platform`: 'linux', 'macos', 'windows'), or never on `notOn`. */
+  onlyOn?: readonly string[]
+  notOn?: readonly string[]
 }
 
 /** A rule over several fields, reported on `target`; checked when one of `ids` changed. */
@@ -104,8 +114,8 @@ export interface Section {
   warn?: string
   fields: readonly FieldDef[]
   checks?: readonly Check[]
-  /** Read-only content the page draws (the watched folders). */
-  extra?: 'scan-dirs'
+  /** Content the page draws itself: the watched folders (read-only), the WebUI's API key (its own requests). */
+  extra?: 'scan-dirs' | 'api-key'
   /** Buttons at the end of the card. */
   actions?: readonly ('test-email' | 'rss-rules')[]
 }
@@ -140,6 +150,36 @@ export function isPresent(def: FieldDef, prefs: Preferences): boolean {
   const keys = def.kind === 'readonly' ? [def.id] : apiKeys(def)
   if (keys.every((k) => has(prefs, k))) return true
   return !!def.presentIf && has(prefs, def.presentIf)
+}
+
+/** What app/buildInfo says about the server: the fields its build has no use for stay hidden. */
+export interface Build {
+  libtorrent?: string
+  platform?: string
+}
+
+/** "2.0.11.0" → "2.0.11.0"; anything that does not start with a number → null. */
+const versionOf = (s: string | undefined): string | null => /^\d+(\.\d+)*/.exec(s?.trim() ?? '')?.[0] ?? null
+
+/** The server's build has a use for this field; an unknown build (older servers, a failed request) shows everything. */
+export function buildAllows(def: FieldDef, build: Build | null | undefined): boolean {
+  if (!build) return true
+  const lt = versionOf(build.libtorrent)
+  if (lt && def.lt && compareVersions(lt, def.lt) < 0) return false
+  if (lt && def.ltBelow && compareVersions(lt, def.ltBelow) >= 0) return false
+  const os = build.platform
+  if (os) {
+    if (def.onlyOn && !def.onlyOn.includes(os)) return false
+    if (def.notOn && def.notOn.includes(os)) return false
+  }
+  return true
+}
+
+/** The server has what a section draws itself (the watched folders, the API key). */
+export function extraPresent(section: Section, prefs: Preferences): boolean {
+  if (section.extra === 'scan-dirs') return has(prefs, 'scan_dirs')
+  if (section.extra === 'api-key') return has(prefs, 'web_ui_api_key')
+  return false
 }
 
 /** A password the server does not send back: the box starts empty and is sent only when typed. */

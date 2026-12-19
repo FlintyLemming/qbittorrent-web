@@ -1,10 +1,11 @@
 /**
  * Simulated swarms. Each torrent gets a fixed pool of peers (from its hash); a peer is connected while its own duty
  * cycle says so, which gives realistic churn without any stored randomness. Addresses come from the documentation
- * ranges (RFC 5737 / RFC 3849) so they never point at anyone real.
+ * ranges (RFC 5737 / RFC 3849) and host names from example domains, so they never point at anyone real. About a third
+ * of the public torrents also have one or two I2P peers (shown from Web API 2.13 while I2P is enabled).
  */
 import type { MockTorrent, PeerLive, PoolPeer } from './model'
-import { fnv1a, frac, mulberry32, pick, randInt, type Rng } from './random'
+import { fnv1a, frac, mulberry32, pick, randInt, sha256hex, type Rng } from './random'
 import { isComplete } from './torrent'
 
 const CLIENTS: readonly [string, string, number][] = [
@@ -71,8 +72,76 @@ function address(rnd: Rng, lan: boolean): string {
   return `${pick(rnd, ['192.0.2', '198.51.100', '203.0.113'])}.${randInt(rnd, 1, 254)}`
 }
 
-/** "ip:port", with IPv6 addresses in brackets (the key sync/torrentPeers uses). */
-export const peerKey = (p: Pick<PoolPeer, 'ip' | 'port'>): string => (p.ip.includes(':') ? `[${p.ip}]:${p.port}` : `${p.ip}:${p.port}`)
+/** "ip:port", with IPv6 addresses in brackets, or an I2P peer's destination (the key sync/torrentPeers uses). */
+export const peerKey = (p: Pick<PoolPeer, 'ip' | 'port' | 'i2p'>): string => p.i2p ?? (p.ip.includes(':') ? `[${p.ip}]:${p.port}` : `${p.ip}:${p.port}`)
+
+const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
+
+/** An I2P destination as qBittorrent shows it: the base32 of a SHA-256, unpadded, lower case, + ".b32.i2p". */
+export function i2pDestination(seed: string): string {
+  const bytes = Buffer.from(sha256hex(seed), 'hex')
+  let bits = ''
+  for (const b of bytes) bits += b.toString(2).padStart(8, '0')
+  let out = ''
+  for (let i = 0; i < bits.length; i += 5) out += BASE32[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)]
+  return `${out}.b32.i2p`
+}
+
+const I2P_CLIENTS: readonly [string, string][] = [
+  ['qBittorrent/5.3.0', '-qB5300-'],
+  ['BiglyBT 3.8.0.0', '-BI3800-'],
+  ['libtorrent (Rasterbar) 2.0.11', '-LT20B0-'],
+]
+
+/** One or two I2P peers for about a third of the public torrents (none for the rest). */
+function i2pPeers(t: MockTorrent): PoolPeer[] {
+  if (t.private || t.swarm.pool === 0 || t.seed % 3 !== 0) return []
+  const rnd = mulberry32(t.seed ^ 0x12b)
+  const count = 1 + (t.seed % 2)
+  return Array.from({ length: count }, (_, i) => {
+    const [client, peerIdClient] = pick(rnd, I2P_CLIENTS)
+    const seed = t.swarm.maxProgress >= 1 && rnd() < 0.5
+    return {
+      ip: '',
+      port: 0,
+      i2p: i2pDestination(`${t.hash}:i2p:${i}`),
+      client,
+      peerIdClient,
+      country: '',
+      countryCode: '',
+      utp: false,
+      incoming: rnd() < 0.5,
+      encryption: 0,
+      source: rnd() < 0.6 ? 'tracker' : 'pex',
+      seed,
+      p0: rnd(),
+      rate: 0.0003 + rnd() * 0.002,
+      period: 200 + rnd() * 600,
+      phase: rnd(),
+      // I2P tunnels are slow but steady.
+      duty: 0.85,
+      weight: 0.08 + rnd() * 0.1,
+    } satisfies PoolPeer
+  })
+}
+
+const HOST_PREFIXES = ['dsl', 'static', 'host', 'cpe', 'pool', 'customer'] as const
+const HOST_DOMAINS = ['example.net', 'example.com', 'example.org'] as const
+const LAN_HOSTS = ['nas', 'mediabox', 'raspberrypi', 'desktop'] as const
+
+/**
+ * What reverse DNS says about a peer (Web API 2.15.1+ host_name): LAN peers have their machine's name, about two in
+ * three others a provider-style name, the rest none ('', as for addresses without a useful PTR record).
+ */
+export function peerHostName(p: Pick<PoolPeer, 'ip' | 'source' | 'i2p'>): string {
+  if (p.i2p) return ''
+  const h = fnv1a(p.ip)
+  if (p.source === 'lsd' || p.ip.startsWith('192.168.')) return `${LAN_HOSTS[h % LAN_HOSTS.length]}.lan`
+  if (h % 3 === 0) return ''
+  const domain = HOST_DOMAINS[(h >>> 3) % HOST_DOMAINS.length]
+  if (p.ip.includes(':')) return `ipv6-${p.ip.replace(/:+/g, '-')}.${domain}`
+  return `${HOST_PREFIXES[(h >>> 6) % HOST_PREFIXES.length]}-${p.ip.replace(/\./g, '-')}.${domain}`
+}
 
 export function makePeer(rnd: Rng, opts: { seedChance: number; privateTorrent: boolean; source?: PoolPeer['source'] }): PoolPeer {
   const r = rnd()
@@ -110,6 +179,8 @@ export function poolOf(t: MockTorrent): PoolPeer[] {
   const swarm = t.swarm.seeds + t.swarm.leechers
   const seedChance = t.swarm.maxProgress < 1 ? 0 : swarm > 0 ? Math.min(0.85, Math.max(0.15, t.swarm.seeds / swarm)) : 0
   t.pool = Array.from({ length: t.swarm.pool }, () => makePeer(rnd, { seedChance, privateTorrent: t.private }))
+  // Drawn with their own generator, so the other peers stay what they were.
+  t.pool.push(...i2pPeers(t))
   return t.pool
 }
 
@@ -131,14 +202,23 @@ const connectedAt = (p: PoolPeer, now: number): boolean => p.duty >= 1 || frac(n
 
 /**
  * Peers connected to a running torrent at `now`. Seeds drop seeds, so a finished torrent sees only leechers. `limit` is
- * the per-torrent connection limit; `banned` holds banned IPs; `off` the peer sources switched off (DHT, PeX, LSD).
+ * the per-torrent connection limit; `banned` holds banned IPs; `off` the peer sources switched off (DHT, PeX, LSD);
+ * I2P peers only connect while I2P is enabled.
  */
-export function connectedPeers(t: MockTorrent, now: number, limit: number, banned: ReadonlySet<string>, off: ReadonlySet<string> = new Set()): PoolPeer[] {
+export function connectedPeers(
+  t: MockTorrent,
+  now: number,
+  limit: number,
+  banned: ReadonlySet<string>,
+  off: ReadonlySet<string> = new Set(),
+  i2p = false,
+): PoolPeer[] {
   const complete = isComplete(t)
   const out: PoolPeer[] = []
   for (const p of [...t.extraPeers, ...poolOf(t)]) {
     if (out.length >= limit) break
-    if (banned.has(p.ip) || off.has(p.source)) continue
+    if (p.i2p ? !i2p : banned.has(p.ip)) continue
+    if (off.has(p.source)) continue
     if (complete && (p.seed || peerProgress(p, now, t.swarm.maxProgress) >= 0.999)) continue
     if (connectedAt(p, now)) out.push(p)
   }

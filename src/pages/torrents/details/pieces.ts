@@ -57,3 +57,42 @@ export function pieceCounts(states: readonly PieceState[]): [number, number, num
   for (const s of states) if (s === 0 || s === 1 || s === 2) out[s]++
   return out
 }
+
+/**
+ * Lays piece availabilities (peers that have each piece, torrents/pieceAvailability) over `cols` pixel columns, as
+ * qBittorrent's availability bar: each column takes the average of the pieces under it (weighted by how much of each it
+ * covers), shown as a share of the best-covered piece. A piece some peer has never fades out completely; one no peer
+ * has leaves the track showing.
+ */
+export function availabilityRuns(values: readonly number[], cols: number): PieceRun[] {
+  const n = values.length
+  const w = Math.floor(cols)
+  if (!n || w <= 0) return []
+  let max = 0
+  for (const v of values) if (v > max) max = v
+  if (!(max > 0)) return []
+  const runs: PieceRun[] = []
+  for (let c = 0; c < w; c++) {
+    const from = (c * n) / w
+    const to = ((c + 1) * n) / w
+    let sum = 0
+    let weight = 0
+    for (let p = Math.floor(from); p < Math.ceil(to); p++) {
+      const part = Math.min(p + 1, to) - Math.max(p, from)
+      if (part <= 0) continue
+      const v = values[p] ?? 0
+      sum += (Number.isFinite(v) && v > 0 ? v : 0) * part
+      weight += part
+    }
+    const avg = weight > 0 ? sum / weight : 0
+    if (avg <= 0) continue
+    const alpha = Math.max(1, Math.round((avg / max) * STEPS)) / STEPS
+    const last = runs[runs.length - 1]
+    if (last && last.end === c && last.alpha === alpha) last.end = c + 1
+    else runs.push({ start: c, end: c + 1, state: 2, alpha })
+  }
+  return runs
+}
+
+/** The average number of copies, as qBittorrent shows it next to the bar ("1.234"); '' when unknown (-1). */
+export const availabilityText = (n: number | undefined): string => (n !== undefined && Number.isFinite(n) && n >= 0 ? n.toFixed(3) : '')

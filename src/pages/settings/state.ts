@@ -10,7 +10,21 @@ import { confirmDialog } from '~/ui/Dialog'
 import { toast } from '~/ui/Toast'
 import { isDirect, movedWebUiUrl } from './address'
 import { ALL_CHECKS, ALL_FIELDS, fieldById, groupsOf, type GroupId } from './groups'
-import { assess, initialDraft, isEnabled, isPresent, isWriteOnly, type Draft, type Edit, type FieldDef, type FieldError } from './model'
+import {
+  assess,
+  buildAllows,
+  extraPresent,
+  initialDraft,
+  isEnabled,
+  isPresent,
+  isWriteOnly,
+  type Build,
+  type Draft,
+  type Edit,
+  type FieldDef,
+  type FieldError,
+  type Section,
+} from './model'
 import { st } from './strings'
 
 export interface ResolvedOpt {
@@ -65,6 +79,21 @@ export function createSettingsState(group: Accessor<GroupId>) {
     })
   }
 
+  /** The server's libtorrent and platform: some settings do nothing on some builds, and stay hidden there. */
+  const [build, setBuild] = createSignal<Build | null>(null)
+  let buildAsked: Promise<Build | null> | null = null
+  /** Asked once (a build does not change while qBittorrent runs); not knowing it shows every setting. */
+  const loadBuild = (): Promise<Build | null> =>
+    (buildAsked ??= Promise.resolve()
+      .then(() => appApi.buildInfo())
+      .then(
+        (b): Build => ({ libtorrent: b.libtorrent, platform: b.platform }),
+        () => {
+          buildAsked = null
+          return null
+        },
+      ))
+
   let loadSeq = 0
   async function load(): Promise<void> {
     const mine = ++loadSeq
@@ -72,9 +101,10 @@ export function createSettingsState(group: Accessor<GroupId>) {
     setLoadError('')
     try {
       // Fresh from the server: another client, or qBittorrent itself, may have changed them since sign-in.
-      const p = await loadQbPrefs(true)
+      const [p, b] = await Promise.all([loadQbPrefs(true), loadBuild()])
       if (mine !== loadSeq) return
       batch(() => {
+        setBuild(b)
         adopt(p)
         setPhase('ready')
       })
@@ -264,7 +294,12 @@ export function createSettingsState(group: Accessor<GroupId>) {
     options,
     present: (def: FieldDef): boolean => {
       const p = prefs()
-      return !!p && isPresent(def, p)
+      return !!p && isPresent(def, p) && buildAllows(def, build())
+    },
+    /** The server has what this section draws itself. */
+    extraShown: (s: Section): boolean => {
+      const p = prefs()
+      return !!p && extraPresent(s, p)
     },
     enabled: (def: FieldDef): boolean => isEnabled(def, get, defOf),
     writeOnly: (def: FieldDef): boolean => {

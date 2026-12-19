@@ -18,3 +18,6 @@ export const directoryContent = (dirPath: string, mode: DirectoryMode = 'dirs'):
   postJSON<string[]>('app/getDirectoryContent', { dirPath, mode })
 /** 5.0+ */
 export const sendTestEmail = (): Promise<string> => post('app/sendTestEmail')
+/** The WebUI API key (Web API 2.14.1+, qBittorrent 5.2+): made / replaced, and removed, by requests of their own. */
+export const rotateApiKey = async (): Promise<string> => (await postJSON<{ apiKey: string }>('app/rotateAPIKey')).apiKey
+export const deleteApiKey = (): Promise<string> => post('app/deleteAPIKey')

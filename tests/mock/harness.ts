@@ -1,6 +1,7 @@
 /**
  * Runs the mock on a real node:http server (port 0) with a clock the test moves, and talks to it like the WebUI does:
- * form-encoded or multipart POSTs, the SID cookie kept between calls.
+ * form-encoded or multipart POSTs, the session cookie (SID, or QBT_SID_<port> from Web API 2.14) kept between calls.
+ * The mock emulates DEFAULT_API (qBittorrent 5.3) unless the test names another version.
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -47,21 +48,25 @@ export async function startMock(opts: Omit<MockOptions, 'now'> = {}): Promise<Ha
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v2/`
   let sid = ''
+  let sidName = 'SID'
 
   const finish = async (res: Response): Promise<Reply> => {
     const setCookie = res.headers.get('set-cookie')
-    const m = setCookie && /SID=([^;]*)/.exec(setCookie)
-    if (m) sid = m[1]!
+    const m = setCookie && /^([A-Za-z0-9_]*SID[A-Za-z0-9_]*)=([^;]*)/.exec(setCookie)
+    if (m) {
+      sidName = m[1]!
+      sid = m[2]!
+    }
     const text = await res.text()
     return { status: res.status, text, headers: res.headers, json: <T>() => JSON.parse(text) as T }
   }
-  const headers = (): Record<string, string> => (sid ? { Cookie: `SID=${sid}` } : {})
+  const headers = (): Record<string, string> => (sid ? { Cookie: `${sidName}=${sid}` } : {})
   const qs = (params?: Record<string, string | number | boolean>) => new URLSearchParams(Object.entries(params ?? {}).map(([k, v]) => [k, String(v)]))
 
   const h: Harness = {
     world,
     base,
-    cookie: () => (sid ? `SID=${sid}` : ''),
+    cookie: () => (sid ? `${sidName}=${sid}` : ''),
     advance(ms) {
       now += ms
     },

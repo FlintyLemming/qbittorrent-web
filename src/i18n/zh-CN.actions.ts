@@ -88,12 +88,17 @@ export const zhActions = {
   'actions.start_torrent': '开始种子',
   'actions.top_of_queue': '添加到队列顶部',
   'actions.skip_check': '跳过哈希校验',
+  'actions.seed_mode': '做种模式',
+  'actions.seed_mode_hint': '假定此种子的文件都已存在且与种子中的哈希值相符，跳过初始的哈希校验。数据块首次被请求时才校验；校验失败时将重新校验所有文件。',
   'actions.more_options': '更多选项',
   'actions.dl_limit': '下载速度限制',
   'actions.ul_limit': '上传速度限制',
   'actions.add_nothing': '请填写种子链接或选择种子文件',
   'actions.add_failed': '没有添加任何种子：它们可能已在列表中，或链接无效。',
   'actions.added': '已添加 {n} 个种子',
+  'actions.add_pending': '{n} 个种子正在获取中，完成后自动添加',
+  'actions.add_and_pending': '，另有 {n} 个正在获取中',
+  'actions.add_and_failed': '，{n} 个未能添加（可能已存在）',
 
   // Delete
   'actions.delete_title': '删除种子',
@@ -168,6 +173,15 @@ export const zhActions = {
   'actions.share_ratio': '分享率',
   'actions.share_seed_time': '做种时间',
   'actions.share_inactive_time': '非活动做种时间',
+  'actions.share_limits_mode': '模式',
+  'actions.share_action': '达到限制后',
+  'actions.share_default': '默认',
+  'actions.share_match_any': '符合任何限制',
+  'actions.share_match_all': '符合所有限制',
+  'actions.share_act_stop': '停止种子',
+  'actions.share_act_remove': '删除种子',
+  'actions.share_act_remove_content': '删除种子及其内容文件',
+  'actions.share_act_super_seeding': '为种子启用超级做种',
 
   // Confirmations
   'actions.auto_tmm_title': '启用自动管理',

@@ -2,6 +2,7 @@ import { createMemo, createRoot, createSignal } from 'solid-js'
 import { createStore, produce } from 'solid-js/store'
 import { ApiError } from '~/api/http'
 import { mainData } from '~/api/sync'
+import { apiAtLeast } from '~/api/version'
 import type { Category, MainData, ServerState, Torrent } from '~/api/types'
 import { normalizeState } from '~/lib/torrent'
 
@@ -135,6 +136,9 @@ export const categoryList = derived.categoryList
 /** Tags sorted by name. */
 export const tagList = derived.tagsSorted
 export const torrentByHash = (hash: string): Torrent | undefined => state.torrents[hash]
+
+/** Categories nest ("Linux/Ubuntu"): a server setting before Web API 2.15, always on since (the setting is gone). */
+export const subcategoriesOn = (): boolean => state.server.use_subcategories === true || apiAtLeast('2.15.0')
 
 // ---- Polling ----
 

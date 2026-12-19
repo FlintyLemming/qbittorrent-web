@@ -3,18 +3,23 @@
  * uploaded .torrent files (decoded for real, so names, files, trackers and the info-hash are the file's own).
  */
 import { bint, blist, bstr, decodeTorrent, isDict, type BDict, type BValue } from './bencode'
-import { trackerFailure, type TorrentSpec } from './data'
+import { trackerHealth, type TorrentSpec } from './data'
 import type { FilePriority, MockFile, MockTorrent, MockTracker } from './model'
 import { fnv1a, mulberry32, randInt, sha1hex, sha256hex } from './random'
 import { autoPieceLength, generatedInfo, guessFiles, infoHashOf, setProgress, wantedDone, wantedSize } from './torrent'
 
 const DAY = 86_400
 
+/** A tracker entry for `url`, not contacted yet. */
+export function makeTracker(url: string, tier: number, share: number, updatingUntil = 0): MockTracker {
+  return { url, tier, ...trackerHealth(url), updatingUntil, contacted: false, share }
+}
+
 export function makeTrackers(tiers: readonly (readonly string[])[], seed: number): MockTracker[] {
   const rnd = mulberry32(seed ^ 0x7a)
   const out: MockTracker[] = []
   tiers.forEach((urls, tier) => {
-    for (const url of urls) out.push({ url, tier, failure: trackerFailure(url), updatingUntil: 0, share: 0.55 + rnd() * 0.45 })
+    for (const url of urls) out.push(makeTracker(url, tier, 0.55 + rnd() * 0.45))
   })
   return out
 }
@@ -66,6 +71,8 @@ export function blankTorrent(hash: string, name: string, now: number): MockTorre
     ratioLimit: -2,
     seedingTimeLimit: -2,
     inactiveSeedingTimeLimit: -2,
+    shareLimitAction: 'Default',
+    shareLimitsMode: 'Default',
     downloaded: 0,
     uploaded: 0,
     downloadedSession: 0,
@@ -117,6 +124,8 @@ export function fromSpec(spec: TorrentSpec, now: number, index: number): MockTor
   t.dlLimit = (spec.dlLimitKiB ?? 0) * 1024
   t.upLimit = (spec.upLimitKiB ?? 0) * 1024
   t.ratioLimit = spec.ratioLimit ?? -2
+  t.shareLimitAction = spec.shareLimitAction ?? 'Default'
+  t.shareLimitsMode = spec.shareLimitsMode ?? 'Default'
   t.baseDl = spec.speed[0] * 1024
   t.baseUl = spec.speed[1] * 1024
   t.swarm = { seeds: spec.swarm[0], leechers: spec.swarm[1], downloaded: spec.swarm[2], maxProgress: spec.maxProgress ?? 1, pool: spec.pool }

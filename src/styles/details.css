@@ -137,6 +137,9 @@
   background: var(--warn);
   box-shadow: none;
 }
+.td-avail {
+  margin-top: 8px;
+}
 .td-sec {
   margin-top: 16px;
 }
@@ -271,6 +274,28 @@
 .td-flag {
   font-size: 15px;
   line-height: 1;
+}
+/* A peer's resolved host name after its IP; an I2P peer's (shortened) destination. */
+.td-host {
+  margin-left: 6px;
+  color: var(--t3);
+}
+.td-i2p {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+/* A tracker's announce endpoints, under it: muted, with the BitTorrent version as a small tag. */
+.td-ep .td-fname {
+  color: var(--t2);
+}
+.td-bt {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--t3);
 }
 .td-msg {
   min-width: 0;
@@ -418,6 +443,21 @@ button.td-ar:hover {
 /* Dialogs */
 .dlg .input.td-in {
   width: 100%;
+}
+.td-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.td-form .dlg-label + .input {
+  margin-bottom: 7px;
+}
+.td-form .input:last-child {
+  margin-bottom: 0;
+}
+.dlg .input.td-tier {
+  width: 96px;
+  font-variant-numeric: tabular-nums;
 }
 .dlg .input.td-ta {
   display: block;

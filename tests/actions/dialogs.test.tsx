@@ -21,12 +21,14 @@ const m = vi.hoisted(() => {
     saveQbPrefs: vi.fn(async (_c: Record<string, unknown>) => {}),
     loadQbPrefs: vi.fn(async (_fresh?: boolean): Promise<Record<string, unknown>> => ({})),
     toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+    post: vi.fn(async (_path: string, _params?: Record<string, unknown>) => ''),
   }
 })
 
 vi.mock('~/api/torrents', () => m.api)
 vi.mock('~/state/sync', () => ({
   sync: m.state,
+  subcategoriesOn: () => !!m.state.server.use_subcategories,
   syncNow: m.syncNow,
   torrentByHash: (h: string) => m.state.torrents[h],
   tagList: () => [...m.state.tags].sort(),
@@ -39,8 +41,11 @@ vi.mock('~/state/qbprefs', () => ({
   saveQbPrefs: m.saveQbPrefs,
 }))
 vi.mock('~/ui/Toast', () => ({ toast: m.toast }))
+// Only the category dialog posts on its own (a download path back to the global setting, Web API 2.16.2).
+vi.mock('~/api/http', async (orig) => ({ ...(await orig<object>()), post: m.post }))
 
 import { ApiError } from '~/api/http'
+import { setApiVersion } from '~/api/version'
 import {
   confirmDelete,
   confirmDeleteTags,
@@ -88,6 +93,7 @@ beforeEach(() => {
   m.loadQbPrefs.mockImplementation(async () => m.prefs)
 })
 afterEach(async () => {
+  setApiVersion('2.11.0')
   // Close what a test left open, so its root is disposed (an open add dialog takes the next test's input).
   for (const btn of screen.queryAllByRole('button', { name: '取消' })) fireEvent.click(btn)
   await new Promise((r) => setTimeout(r, 0))
@@ -430,7 +436,9 @@ describe('torrent dialogs', () => {
     fireEvent.input(within(dlg).getByRole('textbox', { name: '分享率' }), { target: { value: '2.5' } })
     fireEvent.click(ok())
     await done
-    expect(m.api.setShareLimits).toHaveBeenCalledWith(['a'], 2.5, -1, -1)
+    // qBittorrent 5.0 shows no action or mode; "Default" goes along (ignored there, required from Web API 2.12).
+    expect(within(dlg).queryByLabelText('达到限制后')).toBeNull()
+    expect(m.api.setShareLimits).toHaveBeenCalledWith(['a'], 2.5, -1, -1, { action: 'Default', mode: 'Default' })
   })
 
   it('does not rewrite a global limit that is not whole KiB/s when only the other one changed', async () => {
@@ -474,5 +482,167 @@ describe('torrent dialogs', () => {
     await done
     expect(m.saveQbPrefs).toHaveBeenCalledWith({ alt_dl_limit: 51200 })
     expect(m.syncNow).toHaveBeenCalled()
+  })
+})
+
+describe('qBittorrent 5.2 / 5.3 (Web API 2.12+, 2.16.2)', () => {
+  const select = (dlg: HTMLElement, label: string) => within(dlg).getByLabelText(label) as HTMLSelectElement
+
+  it("starts the share limits from the torrents' own action and mode, and keeps them when only the ratio changes", async () => {
+    setApiVersion('2.16.2')
+    m.state.torrents.a = tor('a', { ratio_limit: 2, seeding_time_limit: -1, inactive_seeding_time_limit: -1, share_limit_action: 'Remove', share_limits_mode: 'MatchAll' })
+    const done = openShareLimitsDialog(['a'])
+    const dlg = await dialog()
+    expect(select(dlg, '模式').value).toBe('MatchAll')
+    expect(select(dlg, '达到限制后').value).toBe('Remove')
+    expect([...select(dlg, '达到限制后').options].map((o) => o.textContent)).toEqual([
+      '默认',
+      '停止种子',
+      '删除种子',
+      '删除种子及其内容文件',
+      '为种子启用超级做种',
+    ])
+    fireEvent.input(within(dlg).getByRole('textbox', { name: '分享率' }), { target: { value: '3' } })
+    fireEvent.click(ok())
+    await done
+    expect(m.api.setShareLimits).toHaveBeenCalledWith(['a'], 3, -1, -1, { action: 'Remove', mode: 'MatchAll' })
+  })
+
+  it('sets the action with the global limits, and keeps it (disabled) with no limit', async () => {
+    setApiVersion('2.16.2')
+    const done = openShareLimitsDialog(['a'])
+    const dlg = await dialog()
+    fireEvent.change(select(dlg, '达到限制后'), { target: { value: 'EnableSuperSeeding' } })
+    fireEvent.click(within(dlg).getByRole('radio', { name: '不限制' }))
+    expect(select(dlg, '达到限制后').disabled).toBe(true)
+    expect(select(dlg, '模式').disabled).toBe(true)
+    fireEvent.click(within(dlg).getByRole('radio', { name: '使用全局设置' }))
+    expect(select(dlg, '达到限制后').disabled).toBe(false)
+    fireEvent.click(ok())
+    await done
+    expect(m.api.setShareLimits).toHaveBeenCalledWith(['a'], -2, -2, -2, { action: 'EnableSuperSeeding', mode: 'Default' })
+  })
+
+  it('starts torrents with different actions from "Default"', async () => {
+    setApiVersion('2.16.2')
+    m.state.torrents.a = tor('a', { share_limit_action: 'Remove', share_limits_mode: 'MatchAny' })
+    m.state.torrents.b = tor('b', { share_limit_action: 'Stop', share_limits_mode: 'MatchAny' })
+    void openShareLimitsDialog(['a', 'b'])
+    const dlg = await dialog()
+    expect(select(dlg, '达到限制后').value).toBe('Default')
+    expect(select(dlg, '模式').value).toBe('MatchAny')
+  })
+
+  it('shows the action from Web API 2.12 and the mode from 2.15.3', async () => {
+    setApiVersion('2.12.1')
+    m.state.torrents.a = tor('a', { share_limit_action: 'Stop', share_limits_mode: 'MatchAll' })
+    const done = openShareLimitsDialog(['a'])
+    const dlg = await dialog()
+    expect(select(dlg, '达到限制后').value).toBe('Stop')
+    expect(within(dlg).queryByLabelText('模式')).toBeNull()
+    fireEvent.click(ok())
+    await done
+    // No mode on this server: "Default", which it ignores.
+    expect(m.api.setShareLimits).toHaveBeenCalledWith(['a'], -2, -2, -2, { action: 'Stop', mode: 'Default' })
+  })
+
+  it('calls "skip hash check" seed mode on Web API 2.16, as qBittorrent 5.3 does', async () => {
+    setApiVersion('2.16.2')
+    const done = openAddDialog({ urls: HASH })
+    const dlg = await dialog()
+    expect(within(dlg).queryByRole('checkbox', { name: '跳过哈希校验' })).toBeNull()
+    const seed = within(dlg).getByRole('checkbox', { name: '做种模式' })
+    expect(seed.getAttribute('aria-describedby')).toBeTruthy()
+    fireEvent.click(seed)
+    fireEvent.click(ok('添加'))
+    await done
+    expect(m.api.add.mock.calls[0]![0]).toMatchObject({ skip_checking: true })
+  })
+
+  it('keeps "skip hash check" before Web API 2.16, without the action and mode', async () => {
+    void openAddDialog({ urls: HASH })
+    const dlg = await dialog()
+    expect(within(dlg).getByRole('checkbox', { name: '跳过哈希校验' })).toBeTruthy()
+    fireEvent.click(within(dlg).getByRole('button', { name: '更多选项' }))
+    expect(within(dlg).queryByLabelText('达到限制后')).toBeNull()
+  })
+
+  it('adds with a share-limit action and mode chosen under "more options"', async () => {
+    setApiVersion('2.16.2')
+    const done = openAddDialog({ urls: HASH })
+    const dlg = await dialog()
+    fireEvent.click(within(dlg).getByRole('button', { name: '更多选项' }))
+    fireEvent.click(within(dlg).getByRole('radio', { name: '自定义' }))
+    fireEvent.click(within(dlg).getByRole('checkbox', { name: '分享率' }))
+    fireEvent.input(within(dlg).getByRole('textbox', { name: '分享率' }), { target: { value: '2' } })
+    fireEvent.change(select(dlg, '达到限制后'), { target: { value: 'Stop' } })
+    fireEvent.change(select(dlg, '模式'), { target: { value: 'MatchAll' } })
+    fireEvent.click(ok('添加'))
+    await done
+    expect(m.api.add.mock.calls[0]![0]).toMatchObject({ ratioLimit: 2, shareLimitAction: 'Stop', shareLimitsMode: 'MatchAll' })
+  })
+
+  it('says which torrents were added and which were not (Web API 2.14 counts)', async () => {
+    setApiVersion('2.16.2')
+    m.api.add.mockResolvedValueOnce('{"success_count":1,"failure_count":1,"pending_count":0,"added_torrent_ids":["x"]}')
+    const done = openAddDialog({ urls: `${HASH}\nmagnet:?xt=urn:btih:${'b'.repeat(40)}` })
+    await dialog()
+    fireEvent.click(ok('添加 2 个'))
+    await done
+    expect(m.toast.info).toHaveBeenCalledWith('已添加 1 个种子，1 个未能添加（可能已存在）')
+    expect(m.toast.success).not.toHaveBeenCalled()
+    expect(m.syncNow).toHaveBeenCalled()
+  })
+
+  it('says when the server is still fetching the torrents (202)', async () => {
+    setApiVersion('2.16.2')
+    m.api.add.mockResolvedValueOnce('{"success_count":0,"failure_count":0,"pending_count":1,"added_torrent_ids":[]}')
+    const done = openAddDialog({ urls: 'https://example.org/a.torrent' })
+    await dialog()
+    fireEvent.click(ok('添加'))
+    await done
+    expect(m.toast.info).toHaveBeenCalledWith('1 个种子正在获取中，完成后自动添加')
+  })
+
+  it('takes a bare 409 as "nothing added"', async () => {
+    setApiVersion('2.16.2')
+    m.api.add.mockRejectedValueOnce(new ApiError(409, 'HTTP 409'))
+    void openAddDialog({ urls: HASH })
+    const dlg = await dialog()
+    fireEvent.click(ok('添加'))
+    await within(dlg).findByText('没有添加任何种子：它们可能已在列表中，或链接无效。')
+    expect(m.toast.success).not.toHaveBeenCalled()
+    expect(m.toast.info).not.toHaveBeenCalled()
+  })
+
+  it("puts a category's download path back to the global setting (the server keeps what is left out since 2.16.2)", async () => {
+    setApiVersion('2.16.2')
+    m.state.categories = { tv: { name: 'tv', savePath: '/mnt/tv', download_path: '/tmp/tv' } }
+    const done = openCategoryDialog('tv')
+    const dlg = await dialog()
+    // The select, not the path field beside it (both named after the download path).
+    const dl = within(dlg).getAllByRole('combobox', { name: '下载路径' }).find((el) => el.tagName === 'SELECT') as HTMLSelectElement
+    expect(dl.value).toBe('yes')
+    fireEvent.change(dl, { target: { value: 'default' } })
+    fireEvent.click(ok('保存'))
+    await done
+    // null = "back to the global setting" (the API module sends an empty downloadPathEnabled: tests/core/api-216.test.ts).
+    expect(m.api.editCategory).toHaveBeenCalledWith('tv', '/mnt/tv', null)
+  })
+
+  it('removes at once, keeping the files, when confirm_torrent_deletion is off (5.3)', async () => {
+    m.prefs = { ...m.prefs, confirm_torrent_deletion: false }
+    await confirmDelete(['a'])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(m.api.remove).toHaveBeenCalledWith(['a'], false)
+  })
+
+  it('edits a category that already follows the global download path through the API module', async () => {
+    const done = openCategoryDialog('tv')
+    await dialog()
+    fireEvent.click(ok('保存'))
+    await done
+    expect(m.api.editCategory).toHaveBeenCalledWith('tv', '/mnt/tv', undefined)
+    expect(m.post).not.toHaveBeenCalled()
   })
 })

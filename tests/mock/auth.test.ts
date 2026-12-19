@@ -1,13 +1,15 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
+import { API_5_0 } from '../../mock/version'
 import { startMock, type Harness } from './harness'
 
 let h: Harness
 afterEach(() => h?.close())
 
+// qBittorrent 5.0's answers; webapi216.test.ts has 5.3's (204 / 401, QBT_SID_<port>).
 describe('authentication', () => {
   it('answers 403 without a session and "Fails." for wrong credentials', async () => {
-    h = await startMock()
+    h = await startMock({ api: API_5_0 })
     expect((await h.get('app/version')).status).toBe(403)
     const bad = await h.login('admin', 'nope')
     expect(bad.status).toBe(200)
@@ -16,7 +18,7 @@ describe('authentication', () => {
   })
 
   it('signs in with the SID cookie and signs out', async () => {
-    h = await startMock()
+    h = await startMock({ api: API_5_0 })
     const r = await h.login()
     expect(r.text).toBe('Ok.')
     const cookie = r.headers.get('set-cookie') ?? ''
@@ -30,7 +32,7 @@ describe('authentication', () => {
   })
 
   it('bans the address after five failures and lifts the ban after the ban duration', async () => {
-    h = await startMock()
+    h = await startMock({ api: API_5_0 })
     for (let i = 0; i < 5; i++) expect((await h.login('admin', 'wrong')).text).toBe('Fails.')
     const banned = await h.login()
     expect(banned.status).toBe(403)
@@ -42,14 +44,14 @@ describe('authentication', () => {
   })
 
   it('expires idle sessions after the session timeout', async () => {
-    h = await startMock()
+    h = await startMock({ api: API_5_0 })
     await h.login()
     h.advance(3_601_000)
     expect((await h.get('app/version')).status).toBe(403)
   })
 
   it('takes a new WebUI password from setPreferences', async () => {
-    h = await startMock()
+    h = await startMock({ api: API_5_0 })
     await h.login()
     await h.post('app/setPreferences', { json: JSON.stringify({ web_ui_password: 'correct horse' }) })
     h.dropCookie()
@@ -62,7 +64,7 @@ describe('authentication', () => {
 
 describe('request handling', () => {
   it('answers 404 for unknown endpoints, 405 for GET on actions, 400 for missing parameters', async () => {
-    h = await startMock()
+    h = await startMock({ api: API_5_0 })
     await h.login()
     expect((await h.get('torrents/nope')).status).toBe(404)
     const get = await h.get('torrents/stop', { hashes: 'all' })
@@ -75,7 +77,7 @@ describe('request handling', () => {
   })
 
   it('goes away after app/shutdown and comes back with no sessions', async () => {
-    h = await startMock()
+    h = await startMock({ api: API_5_0 })
     await h.login()
     expect((await h.post('app/shutdown')).status).toBe(200)
     await expect(h.get('app/version')).rejects.toThrow()

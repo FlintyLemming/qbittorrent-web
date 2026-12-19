@@ -7,19 +7,19 @@ import { RidCounter, RidStore, type MainSnapshot, type PeersSnapshot } from './d
 import { fromFile, fromMagnet, fromSpec, fromUrl, parseLink } from './factory'
 import { FakeFs, isAbsolute, normalizePath } from './fs'
 import { Logs, startupMessages, type LogLevel } from './log'
-import type { MockCategory, MockTorrent } from './model'
+import { DEFAULT_SHARE_LIMITS, type MockCategory, type MockTorrent, type ShareLimitAction, type ShareLimits, type ShareLimitsMode } from './model'
 import { prefBool, preferencesFor, prefNum, prefStr, type Prefs } from './prefs'
 import { RssState } from './rss'
 import { validCategoryName } from './select'
 import { SearchState } from './search'
 import { advance } from './sim'
 import { isComplete, joinPath, rootFolder, wantedSize } from './torrent'
-import { profileFor, type ApiProfile } from './version'
+import { API_ALWAYS_SUBCATEGORIES, API_SESSION_PAUSE, API_SHARE_ACTION, API_SHARE_MODE, atLeast, profileFor, type ApiProfile } from './version'
 
 export interface MockOptions {
   /** The clock in ms since the epoch (tests drive it); Date.now by default. */
   now?: () => number
-  /** Web API version to emulate; QBT_MOCK_API or 2.11.2 (qBittorrent 5.0) by default. */
+  /** Web API version to emulate; QBT_MOCK_API or 2.16.2 (qBittorrent 5.3) by default. */
   api?: string
   /** Pretend Python is missing: search answers 409 (QBT_MOCK_NO_PYTHON=1). */
   noPython?: boolean
@@ -33,6 +33,7 @@ export interface AddOptions {
   category?: string
   tags?: string[]
   stopped?: boolean
+  /** Take the data as complete without checking it (skip_checking, or seedMode from Web API 2.16). */
   skipChecking?: boolean
   contentLayout?: string
   rename?: string
@@ -41,6 +42,8 @@ export interface AddOptions {
   ratioLimit?: number
   seedingTimeLimit?: number
   inactiveSeedingTimeLimit?: number
+  shareLimitAction?: ShareLimitAction
+  shareLimitsMode?: ShareLimitsMode
   autoTmm?: boolean
   seqDl?: boolean
   firstLastPiecePrio?: boolean
@@ -51,7 +54,11 @@ export interface AddOptions {
   size?: number
 }
 
-export type AddResult = 'added' | 'duplicate' | 'invalid'
+/** What adding one link or file did, and the torrent's hash (the duplicate's for 'duplicate'; '' for 'invalid'). */
+export interface AddResult {
+  result: 'added' | 'duplicate' | 'invalid'
+  hash: string
+}
 
 const STOP_CONDITIONS = new Set(['None', 'MetadataReceived', 'FilesChecked'])
 
@@ -85,6 +92,8 @@ export class World {
   readonly categories = new Map<string, MockCategory>()
   readonly tags = new Set<string>()
   altSpeed = false
+  /** transfer/pauseSession (5.3): every transfer and announce stops; torrents keep their own state. */
+  sessionPaused = false
   /** Whether the speed scheduler last put the alternative limits on (null: not evaluated yet). */
   scheduleOn: boolean | null = null
 
@@ -131,7 +140,7 @@ export class World {
     this.rss = new RssState(nowMs)
     this.search = new SearchState(opts.noPython ?? process.env.QBT_MOCK_NO_PYTHON === '1')
 
-    for (const c of CATEGORIES) this.categories.set(c.name, { name: c.name, savePath: c.savePath, downloadPath: c.downloadPath })
+    for (const c of CATEGORIES) this.categories.set(c.name, { ...DEFAULT_SHARE_LIMITS, ...c, downloadPath: c.downloadPath })
     for (const tag of TAGS) this.tags.add(tag)
 
     const now = nowMs / 1000
@@ -278,17 +287,59 @@ export class World {
 
   // ---- Categories and tags ----
 
+  /** Whether "a/b" is a subcategory of "a": a setting before 5.2 (Web API 2.15), always since. */
+  subcategories(): boolean {
+    return atLeast(this.profile, API_ALWAYS_SUBCATEGORIES) || prefBool(this.prefs, 'use_subcategories')
+  }
+
   /** Creates a category (and, with subcategories, its parents). */
-  ensureCategory(name: string, savePath = '', downloadPath?: string | false): void {
+  ensureCategory(name: string, savePath = '', downloadPath?: string | false, limits: Partial<ShareLimits> = {}): void {
     if (!name) return
-    if (prefBool(this.prefs, 'use_subcategories')) {
+    if (this.subcategories()) {
       const parts = name.split('/')
       for (let i = 1; i < parts.length; i++) {
         const parent = parts.slice(0, i).join('/')
-        if (!this.categories.has(parent)) this.categories.set(parent, { name: parent, savePath: '', downloadPath: undefined })
+        if (!this.categories.has(parent)) this.categories.set(parent, { ...DEFAULT_SHARE_LIMITS, name: parent, savePath: '', downloadPath: undefined })
       }
     }
-    if (!this.categories.has(name)) this.categories.set(name, { name, savePath, downloadPath })
+    if (!this.categories.has(name)) this.categories.set(name, { ...DEFAULT_SHARE_LIMITS, ...limits, name, savePath, downloadPath })
+  }
+
+  // ---- Share limits ----
+
+  /** The global share limits (preferences): -1 = none; action and mode never "Default". */
+  globalShareLimits(): ShareLimits {
+    const limit = (enabled: string, key: string) => (prefBool(this.prefs, enabled) ? Math.max(-1, prefNum(this.prefs, key, -1)) : -1)
+    const acts: ShareLimitAction[] = ['Stop', 'Remove', 'EnableSuperSeeding', 'RemoveWithContent']
+    const mode = prefStr(this.prefs, 'share_limits_mode', 'MatchAny')
+    return {
+      ratioLimit: limit('max_ratio_enabled', 'max_ratio'),
+      seedingTimeLimit: limit('max_seeding_time_enabled', 'max_seeding_time'),
+      inactiveSeedingTimeLimit: limit('max_inactive_seeding_time_enabled', 'max_inactive_seeding_time'),
+      shareLimitAction: acts[prefNum(this.prefs, 'max_ratio_act', 0)] ?? 'Stop',
+      shareLimitsMode: mode === 'MatchAll' ? 'MatchAll' : 'MatchAny',
+    }
+  }
+
+  /** A category's limits with its "Default"s filled from its parent category, then the global ones (5.3). */
+  categoryShareLimits(name: string): ShareLimits {
+    if (!name || !atLeast(this.profile, API_SESSION_PAUSE)) return this.globalShareLimits()
+    const own = this.categories.get(name) ?? DEFAULT_SHARE_LIMITS
+    const i = name.lastIndexOf('/')
+    return fillDefaults(own, () => this.categoryShareLimits(i > 0 ? name.slice(0, i) : ''))
+  }
+
+  /** The limits in force for a torrent: its own, else its category's, else the global ones (TorrentImpl::effectiveShareLimits). */
+  effectiveShareLimits(t: MockTorrent): ShareLimits {
+    const own: ShareLimits = {
+      ratioLimit: t.ratioLimit,
+      seedingTimeLimit: t.seedingTimeLimit,
+      inactiveSeedingTimeLimit: t.inactiveSeedingTimeLimit,
+      // Versions without per-torrent actions or modes act as if they were "Default".
+      shareLimitAction: atLeast(this.profile, API_SHARE_ACTION) ? t.shareLimitAction : 'Default',
+      shareLimitsMode: atLeast(this.profile, API_SHARE_MODE) ? t.shareLimitsMode : 'Default',
+    }
+    return fillDefaults(own, () => this.categoryShareLimits(t.category))
   }
 
   ensureTags(tags: readonly string[]): void {
@@ -342,6 +393,8 @@ export class World {
     t.ratioLimit = o.ratioLimit ?? -2
     t.seedingTimeLimit = o.seedingTimeLimit ?? -2
     t.inactiveSeedingTimeLimit = o.inactiveSeedingTimeLimit ?? -2
+    t.shareLimitAction = o.shareLimitAction ?? 'Default'
+    t.shareLimitsMode = o.shareLimitsMode ?? 'Default'
     t.seqDl = o.seqDl ?? false
     t.firstLastPiecePrio = o.firstLastPiecePrio ?? false
     t.addedOn = Math.floor(now)
@@ -380,7 +433,7 @@ export class World {
   /** Adds a magnet, bare info-hash or URL. */
   addFromLink(link: string, nowMs: number, o: AddOptions): AddResult {
     const parsed = parseLink(link)
-    if (!parsed) return 'invalid'
+    if (!parsed) return { result: 'invalid', hash: '' }
     const known = this.knownLinks.get(link.trim()) ?? this.rssLink(link.trim()) ?? (o.name ? { name: o.name, size: o.size ?? 0 } : undefined)
     const now = nowMs / 1000
     let t: MockTorrent
@@ -389,7 +442,7 @@ export class World {
     } else {
       t = fromUrl(parsed.url, now, known && known.size > 0 ? known : known ? { name: known.name, size: 0 } : undefined)
     }
-    return this.add(t, o) ? 'added' : 'duplicate'
+    return { result: this.add(t, o) ? 'added' : 'duplicate', hash: t.hash }
   }
 
   /** An RSS article's torrent link: its title and size name the torrent. */
@@ -404,7 +457,7 @@ export class World {
   /** Adds an uploaded .torrent file; throws when it is not one. */
   addFromFile(bytes: Uint8Array, filename: string, nowMs: number, o: AddOptions): AddResult {
     const t = fromFile(bytes, filename, nowMs / 1000)
-    return this.add(t, o) ? 'added' : 'duplicate'
+    return { result: this.add(t, o) ? 'added' : 'duplicate', hash: t.hash }
   }
 
   remove(hash: string, deleteFiles: boolean): void {
@@ -464,6 +517,21 @@ export class World {
   /** Free space on the pretend disk: shrinks as data comes in. */
   freeSpace(): number {
     return Math.max(0, 1_973_412_311_040 - Math.round(this.sessionDl))
+  }
+}
+
+/** `own` with every "Default" (-2 or "Default") taken from `parent()` (asked only when needed). */
+function fillDefaults(own: ShareLimits, parent: () => ShareLimits): ShareLimits {
+  const open =
+    own.ratioLimit === -2 || own.seedingTimeLimit === -2 || own.inactiveSeedingTimeLimit === -2 || own.shareLimitAction === 'Default' || own.shareLimitsMode === 'Default'
+  if (!open) return { ...own }
+  const p = parent()
+  return {
+    ratioLimit: own.ratioLimit === -2 ? p.ratioLimit : own.ratioLimit,
+    seedingTimeLimit: own.seedingTimeLimit === -2 ? p.seedingTimeLimit : own.seedingTimeLimit,
+    inactiveSeedingTimeLimit: own.inactiveSeedingTimeLimit === -2 ? p.inactiveSeedingTimeLimit : own.inactiveSeedingTimeLimit,
+    shareLimitAction: own.shareLimitAction === 'Default' ? p.shareLimitAction : own.shareLimitAction,
+    shareLimitsMode: own.shareLimitsMode === 'Default' ? p.shareLimitsMode : own.shareLimitsMode,
   }
 }
 

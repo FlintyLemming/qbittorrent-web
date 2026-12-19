@@ -1,13 +1,26 @@
 /**
  * What the API answers, derived from the world: torrent objects (torrents/info, sync/maindata), properties, trackers,
- * files, peers, server state. Field sets follow qBittorrent 5.0; 4.x mode drops what it did not have yet.
+ * files, peers, server state. Field sets follow qBittorrent 5.3 (Web API 2.16.2); older versions leave out what they
+ * did not have yet (version.ts names the version of each change).
  */
-import { keyed, type JsonObject, type MainSnapshot, type PeersSnapshot } from './diff'
-import type { MockTorrent } from './model'
-import { connectedPeers, peerFlags, peerKey, peerProgress } from './peers'
+import { keyed, type Json, type JsonObject, type MainSnapshot, type PeersSnapshot } from './diff'
+import type { MockTorrent, MockTracker } from './model'
+import { connectedPeers, peerFlags, peerHostName, peerKey, peerProgress } from './peers'
 import { prefBool, prefNum } from './prefs'
 import { fnv1a, wave } from './random'
 import type { World } from './state'
+import {
+  API_ALWAYS_SUBCATEGORIES,
+  API_ANNOUNCE_FLAGS,
+  API_CATEGORY_NULL_PATH,
+  API_PEER_HOST_NAMES,
+  API_SEED_MODE,
+  API_SESSION_PAUSE,
+  API_SHARE_ACTION,
+  API_SHARE_MODE,
+  API_TRACKER_ENDPOINTS,
+  atLeast,
+} from './version'
 import {
   fileRanges,
   isComplete,
@@ -15,6 +28,7 @@ import {
   MAX_ETA,
   magnetUri,
   MAX_RATIO,
+  pieceCount,
   pieceStates,
   progressOf,
   ratioOf,
@@ -51,16 +65,11 @@ const popularityOf = (t: MockTorrent): number => {
 /** torrents/info fields qBittorrent 4.6 does not have yet. */
 const ADDED_IN_5_0 = ['popularity', 'has_metadata', 'private', 'comment', 'reannounce', 'root_path']
 
+/** Peers connected right now: none while the torrent does not run or the session is paused. */
 function peersNow(w: World, t: MockTorrent, now: number) {
-  if (!isRunning(t)) return []
+  if (!isRunning(t) || w.sessionPaused) return []
   const lim = prefNum(w.prefs, 'max_connec_per_torrent', 100)
-  return connectedPeers(t, now, lim < 0 ? 500 : lim, w.banned, w.peerSourcesOff())
-}
-
-/** Limits as in force: the torrent's own, else the global one when enabled, else -1. */
-function effective(w: World, own: number, enabled: string, key: string): number {
-  if (own !== -2) return own
-  return prefBool(w.prefs, enabled) ? prefNum(w.prefs, key, -1) : -1
+  return connectedPeers(t, now, lim < 0 ? 500 : lim, w.banned, w.peerSourcesOff(), prefBool(w.prefs, 'i2p_enabled'))
 }
 
 function etaOf(w: World, t: MockTorrent): number {
@@ -69,8 +78,9 @@ function etaOf(w: World, t: MockTorrent): number {
     if (t.dlspeed <= 0) return MAX_ETA
     return Math.min(MAX_ETA, Math.ceil((wantedSize(t) - wantedDone(t)) / t.dlspeed))
   }
-  const ratioLimit = effective(w, t.ratioLimit, 'max_ratio_enabled', 'max_ratio')
-  const seedLimit = effective(w, t.seedingTimeLimit, 'max_seeding_time_enabled', 'max_seeding_time')
+  const limits = w.effectiveShareLimits(t)
+  const ratioLimit = limits.ratioLimit
+  const seedLimit = limits.seedingTimeLimit
   let eta = MAX_ETA
   if (ratioLimit >= 0 && t.upspeed > 0) eta = Math.min(eta, Math.max(0, (ratioLimit * Math.max(t.downloaded, wantedDone(t)) - t.uploaded) / t.upspeed))
   if (seedLimit >= 0) eta = Math.min(eta, Math.max(0, seedLimit * 60 - t.seedingTime))
@@ -89,6 +99,7 @@ export function torrentJson(w: World, t: MockTorrent): JsonObject {
   const leechers = peers.length - seeds
   const avgLeech = leechers ? peers.filter((p) => !p.seed).reduce((n, p) => n + peerProgress(p, now, t.swarm.maxProgress), 0) / leechers : 0
   const ratio = ratioOf(t)
+  const limits = w.effectiveShareLimits(t)
   // Scrape figures move a little, at most once per ten-minute announce window.
   const drift = (n: number, k: number) => Math.max(0, Math.round(n * (1 + 0.04 * Math.sin(Math.floor(now / 600) + k))))
   const out: JsonObject = {
@@ -115,9 +126,9 @@ export function torrentJson(w: World, t: MockTorrent): JsonObject {
     infohash_v2: t.infohashV2,
     last_activity: t.lastActivity,
     magnet_uri: magnetUri(t),
-    max_inactive_seeding_time: effective(w, t.inactiveSeedingTimeLimit, 'max_inactive_seeding_time_enabled', 'max_inactive_seeding_time'),
-    max_ratio: effective(w, t.ratioLimit, 'max_ratio_enabled', 'max_ratio'),
-    max_seeding_time: effective(w, t.seedingTimeLimit, 'max_seeding_time_enabled', 'max_seeding_time'),
+    max_inactive_seeding_time: limits.inactiveSeedingTimeLimit,
+    max_ratio: limits.ratioLimit,
+    max_seeding_time: limits.seedingTimeLimit,
     name: t.name,
     num_complete: drift(t.swarm.seeds, t.seed % 7),
     num_incomplete: drift(t.swarm.leechers, t.seed % 5),
@@ -151,7 +162,40 @@ export function torrentJson(w: World, t: MockTorrent): JsonObject {
     upspeed: t.upspeed,
   }
   if (w.profile.legacy) for (const k of ADDED_IN_5_0) delete out[k]
+  if (atLeast(w.profile, API_SHARE_ACTION)) out.share_limit_action = t.shareLimitAction
+  if (atLeast(w.profile, API_SHARE_MODE)) out.share_limits_mode = t.shareLimitsMode
+  if (atLeast(w.profile, API_ANNOUNCE_FLAGS)) {
+    // Properties torrents/info gained after 5.1 (PR #22753).
+    const pieces = t.hasMetadata ? pieceStates(t, 0) : []
+    Object.assign(out, {
+      connections_count: peers.length,
+      connections_limit: prefNum(w.prefs, 'max_connec_per_torrent', 100),
+      created_by: t.createdBy,
+      creation_date: t.creationDate,
+      piece_size: t.hasMetadata ? t.pieceLength : 0,
+      pieces_have: pieces.reduce((n, p) => n + (p === 2 ? 1 : 0), 0),
+      pieces_num: pieceCount(t),
+      total_wasted: Math.round(t.wasted),
+    })
+  }
   return out
+}
+
+/**
+ * The announce problems sync/maindata reports per torrent (2.11.7+, SyncController addAnnounceStats): a working tracker
+ * with a message, a tracker error, any other failure. Stopped torrents have none (their tracker status is reset).
+ */
+export function announceFlags(w: World, t: MockTorrent): JsonObject {
+  let warning = false
+  let error = false
+  let other = false
+  for (const tr of t.trackers) {
+    const s = trackerState(w, t, tr)
+    if (s.status === 2 && s.warning) warning = true
+    else if (s.status === 5) error = true
+    else if (s.status === 4 || s.status === 6) other = true
+  }
+  return { has_tracker_warning: warning, has_tracker_error: error, has_other_announce_error: other }
 }
 
 export function propertiesJson(w: World, t: MockTorrent): JsonObject {
@@ -213,9 +257,26 @@ export function propertiesJson(w: World, t: MockTorrent): JsonObject {
   return out
 }
 
+/** What a tracker says right now (Web API 2.13+ terms): status 1 not contacted, 2 working, 4/5/6 failing; updating aside. */
+function trackerState(w: World, t: MockTorrent, tr: MockTracker): { status: 1 | 2 | 4 | 5 | 6; updating: boolean; msg: string; warning: boolean } {
+  const now = simNow(w)
+  if (!isRunning(t) || w.sessionPaused) return { status: 1, updating: false, msg: '', warning: false }
+  const updating = tr.updatingUntil > now
+  // Until its first answer a tracker is "not contacted"; later announces keep the last result while updating.
+  if (updating && !tr.contacted) return { status: 1, updating, msg: '', warning: false }
+  if (tr.failure) return { status: tr.failState, updating, msg: tr.failure, warning: false }
+  return { status: 2, updating, msg: tr.warning ?? '', warning: !!tr.warning }
+}
+
+/** The local endpoints trackers are announced from: one per listening address (eth0's IPv4 and IPv6). */
+const localEndpoints = (w: World): string[] => {
+  const port = prefNum(w.prefs, 'listen_port', 6881)
+  return [`192.168.1.20:${port}`, `[2001:db8:2c4e::20]:${port}`]
+}
+
 export function trackersJson(w: World, t: MockTorrent): JsonObject[] {
   const now = simNow(w)
-  const running = isRunning(t)
+  const running = isRunning(t) && !w.sessionPaused
   const peers = peersNow(w, t, now)
   // DHT, PeX and LSD say "working" whenever they are on for the torrent, stopped or not (as qBittorrent does).
   const special = (label: string, pref: string, source: 'dht' | 'pex' | 'lsd'): JsonObject => {
@@ -235,22 +296,81 @@ export function trackersJson(w: World, t: MockTorrent): JsonObject[] {
     }
   }
   const rows: JsonObject[] = [special('** [DHT] **', 'dht', 'dht'), special('** [PeX] **', 'pex', 'pex'), special('** [LSD] **', 'lsd', 'lsd')]
+  const modern = atLeast(w.profile, API_TRACKER_ENDPOINTS)
   for (const tr of t.trackers) {
     const updating = running && tr.updatingUntil > now
     const working = running && !updating && !tr.failure
     const scrape = (n: number) => Math.round(n * tr.share)
-    rows.push({
-      msg: running && !updating && tr.failure ? tr.failure : '',
-      num_downloaded: working ? scrape(t.swarm.downloaded) : -1,
-      num_leeches: working ? scrape(t.swarm.leechers) : -1,
-      num_peers: working ? Math.min(50, scrape(t.swarm.seeds + t.swarm.leechers)) : 0,
-      num_seeds: working ? scrape(t.swarm.seeds) : -1,
-      status: !running ? 1 : updating ? 3 : tr.failure ? 4 : 2,
-      tier: tr.tier,
-      url: tr.url,
-    })
+    if (!modern) {
+      rows.push({
+        msg: running && !updating && tr.failure ? tr.failure : '',
+        num_downloaded: working ? scrape(t.swarm.downloaded) : -1,
+        num_leeches: working ? scrape(t.swarm.leechers) : -1,
+        num_peers: working ? Math.min(50, scrape(t.swarm.seeds + t.swarm.leechers)) : 0,
+        num_seeds: working ? scrape(t.swarm.seeds) : -1,
+        status: !running ? 1 : updating ? 3 : tr.failure ? 4 : 2,
+        tier: tr.tier,
+        url: tr.url,
+      })
+      continue
+    }
+    rows.push(modernTracker(w, t, tr))
   }
   return rows
+}
+
+/**
+ * A tracker as Web API 2.13+ lists it: status 1/2/4/5/6 with `updating` beside it, the next and earliest announce
+ * (Unix seconds; 0 before the first contact) and one entry per local endpoint and BitTorrent version, whose figures
+ * the tracker's own take the largest of.
+ */
+function modernTracker(w: World, t: MockTorrent, tr: MockTracker): JsonObject {
+  const s = trackerState(w, t, tr)
+  const scrape = (n: number) => Math.round(n * tr.share)
+  if (s.status === 1 && !s.updating) {
+    // Reset (stopped torrent, paused session): nothing known, no endpoints.
+    return { url: tr.url, tier: tr.tier, updating: false, status: 1, msg: '', num_peers: -1, num_seeds: -1, num_leeches: -1, num_downloaded: -1, next_announce: 0, min_announce: 0, endpoints: [] }
+  }
+  const known = s.status !== 1
+  const next = known ? Math.floor(t.nextAnnounce) : 0
+  const min = known ? (s.status === 2 ? next - 1500 : next) : 0
+  const versions = t.infohashV2 ? [1, 2] : [1]
+  const endpoints: JsonObject[] = []
+  localEndpoints(w).forEach((name, i) => {
+    for (const v of versions) {
+      const ok = s.status === 2
+      // The IPv6 endpoint hears of fewer peers; the warning comes with the IPv4 answer.
+      const peers = ok ? Math.min(50, Math.round(scrape(t.swarm.seeds + t.swarm.leechers) * (i === 0 ? 1 : 0.3))) : -1
+      endpoints.push({
+        name,
+        updating: s.updating,
+        status: s.status,
+        msg: s.warning && i > 0 ? '' : s.msg,
+        bt_version: v,
+        num_peers: peers,
+        num_seeds: ok ? scrape(t.swarm.seeds) : -1,
+        num_leeches: ok ? scrape(t.swarm.leechers) : -1,
+        num_downloaded: ok ? scrape(t.swarm.downloaded) : -1,
+        next_announce: next,
+        min_announce: min,
+      })
+    }
+  })
+  const most = (k: string) => endpoints.reduce((n, e) => Math.max(n, Number(e[k])), -1)
+  return {
+    url: tr.url,
+    tier: tr.tier,
+    updating: s.updating,
+    status: s.status,
+    msg: s.msg,
+    num_peers: most('num_peers'),
+    num_seeds: most('num_seeds'),
+    num_leeches: most('num_leeches'),
+    num_downloaded: most('num_downloaded'),
+    next_announce: next,
+    min_announce: min,
+    endpoints,
+  }
 }
 
 export function filesJson(w: World, t: MockTorrent, indexes?: number[]): JsonObject[] {
@@ -287,16 +407,24 @@ export function pieceStatesJson(t: MockTorrent): number[] {
 export function peersSnapshot(w: World, t: MockTorrent): PeersSnapshot {
   const now = simNow(w)
   const showFlags = prefBool(w.prefs, 'resolve_peer_countries')
+  const hostNames = atLeast(w.profile, API_PEER_HOST_NAMES)
+  const resolveNames = hostNames && prefBool(w.prefs, 'resolve_peer_host_names')
+  const i2p = atLeast(w.profile, API_TRACKER_ENDPOINTS)
+  const contribution = atLeast(w.profile, API_SEED_MODE)
   const complete = isComplete(t)
   const want = wantedSize(t)
   const ours = want > 0 ? wantedDone(t) / want : 1
+  const total = totalSize(t)
   const fetching = t.files.find((f) => f.priority > 0 && f.done < f.size)?.path ?? ''
   const peers = keyed<JsonObject>()
   for (const p of peersNow(w, t, now)) {
+    // Before Web API 2.13 an I2P peer has no address, so qBittorrent leaves it out.
+    if (p.i2p && !i2p) continue
     const key = peerKey(p)
     const live = t.live.get(key)
     const progress = peerProgress(p, now, t.swarm.maxProgress)
     const { flags, desc } = peerFlags(p, live, complete, fnv1a(key))
+    const uploaded = Math.round(live?.uploaded ?? 0)
     const peer: JsonObject = {
       client: p.client,
       connection: p.utp ? 'μTP' : 'BT',
@@ -305,17 +433,31 @@ export function peersSnapshot(w: World, t: MockTorrent): PeersSnapshot {
       files: (live?.dlspeed ?? 0) > 0 ? fetching : '',
       flags,
       flags_desc: desc,
-      ip: p.ip,
       peer_id_client: p.peerIdClient,
-      port: p.port,
       progress: round(progress, 4),
       relevance: complete || ours >= 1 ? 0 : round(Math.min(1, Math.max(0, (progress - ours) / (1 - ours))), 4),
       up_speed: live?.upspeed ?? 0,
-      uploaded: Math.round(live?.uploaded ?? 0),
+      uploaded,
     }
-    if (showFlags) {
-      peer.country = p.country
-      peer.country_code = p.countryCode
+    if (contribution) {
+      // How much of what the peer has came from us (SyncController::torrentPeersAction).
+      const base = total > 0 ? total : uploaded
+      const have = progress * base
+      peer.contribution = uploaded > 0 && base > 0 ? uploaded / (have > 0 ? have : base) : 0
+    }
+    if (p.i2p) {
+      peer.i2p_dest = p.i2p
+    } else {
+      peer.ip = p.ip
+      peer.port = p.port
+      if (hostNames) peer.host_name = resolveNames ? peerHostName(p) : ''
+      if (showFlags) {
+        peer.country = p.country
+        peer.country_code = p.countryCode
+      } else if (hostNames) {
+        peer.country = null
+        peer.country_code = null
+      }
     }
     peers[key] = peer
   }
@@ -325,7 +467,18 @@ export function peersSnapshot(w: World, t: MockTorrent): PeersSnapshot {
 export function categoryJson(w: World, name: string): JsonObject {
   const c = w.categories.get(name)!
   const out: JsonObject = { name: c.name, savePath: c.savePath }
+  // Left out when unset; null since 2.11.10.
   if (c.downloadPath !== undefined) out.download_path = c.downloadPath
+  else if (atLeast(w.profile, API_CATEGORY_NULL_PATH)) out.download_path = null
+  if (atLeast(w.profile, API_SESSION_PAUSE)) {
+    Object.assign(out, {
+      ratio_limit: c.ratioLimit,
+      seeding_time_limit: c.seedingTimeLimit,
+      inactive_seeding_time_limit: c.inactiveSeedingTimeLimit,
+      share_limit_action: c.shareLimitAction,
+      share_limits_mode: c.shareLimitsMode,
+    } satisfies Record<string, Json>)
+  }
   return out
 }
 
@@ -378,6 +531,13 @@ export function serverStateJson(w: World): JsonObject {
     delete out.last_external_address_v4
     delete out.last_external_address_v6
   }
+  // 5.2 dropped the setting: subcategories are always on.
+  if (atLeast(w.profile, API_ALWAYS_SUBCATEGORIES)) delete out.use_subcategories
+  if (atLeast(w.profile, API_SEED_MODE)) {
+    out.queued_tracker_announces = w.sessionPaused ? 0 : Math.round(3 * wave(now / 7, fnv1a('announces')))
+    out.request_latency = 12 + Math.round(40 * wave(now / 5, fnv1a('latency')))
+  }
+  if (atLeast(w.profile, API_SESSION_PAUSE)) out.session_state = w.sessionPaused
   return out
 }
 
@@ -401,7 +561,8 @@ export function transferInfoJson(w: World): JsonObject {
 
 export function mainSnapshot(w: World): MainSnapshot {
   const torrents = keyed<JsonObject>()
-  for (const t of w.torrents.values()) torrents[t.hash] = torrentJson(w, t)
+  const flags = atLeast(w.profile, API_ANNOUNCE_FLAGS)
+  for (const t of w.torrents.values()) torrents[t.hash] = flags ? { ...torrentJson(w, t), ...announceFlags(w, t) } : torrentJson(w, t)
   const categories = keyed<JsonObject>()
   for (const name of w.categories.keys()) categories[name] = categoryJson(w, name)
   let trackers: Record<string, string[]> | null = null

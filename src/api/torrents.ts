@@ -1,5 +1,7 @@
 import type {
   Category,
+  ShareLimitAction,
+  ShareLimitsMode,
   FilePriority,
   PieceState,
   Torrent,
@@ -9,7 +11,7 @@ import type {
   WebSeed,
 } from './types'
 import { getJSON, joinHashes, post, postBlob, postForm, postJSON } from './http'
-import { usesStop } from './version'
+import { apiAtLeast, usesStop } from './version'
 
 type Hashes = readonly string[] | 'all'
 
@@ -55,6 +57,7 @@ export interface AddOptions {
   useDownloadPath?: boolean
   category?: string
   tags?: string[]
+  /** Skip the hash check (sent as `skip_checking` and, for API 2.16+, `seedMode`). */
   skip_checking?: boolean
   /** Added stopped (sent as both `stopped` and the pre-5.0 `paused`). */
   stopped?: boolean
@@ -66,6 +69,10 @@ export interface AddOptions {
   ratioLimit?: number
   seedingTimeLimit?: number
   inactiveSeedingTimeLimit?: number
+  /** API 2.12+: 'Default' | 'Stop' | 'Remove' | 'RemoveWithContent' | 'EnableSuperSeeding'. */
+  shareLimitAction?: ShareLimitAction
+  /** API 2.15.3+: 'Default' | 'MatchAny' | 'MatchAll'. */
+  shareLimitsMode?: ShareLimitsMode
   autoTMM?: boolean
   sequentialDownload?: boolean
   firstLastPiecePrio?: boolean
@@ -74,7 +81,11 @@ export interface AddOptions {
   stopCondition?: string
 }
 
-/** torrents/add: "Ok." on success, "Fails." when nothing could be added (all duplicates or invalid). */
+/**
+ * torrents/add. Before Web API 2.14: 200 "Ok.", or "Fails." when nothing could be added. Since: JSON counts
+ * ({success_count, failure_count, pending_count, added_torrent_ids}; 202 while some are still pending) and 409 when
+ * nothing could be added. Resolves to the answer's text either way.
+ */
 export async function add(o: AddOptions): Promise<string> {
   const form = new FormData()
   const set = (k: string, v: string | number | boolean | undefined) => {
@@ -88,6 +99,8 @@ export async function add(o: AddOptions): Promise<string> {
   set('category', o.category)
   if (o.tags?.length) set('tags', o.tags.join(','))
   set('skip_checking', o.skip_checking)
+  // 2.16 replaced skip_checking with seedMode; each server ignores the name it does not know.
+  set('seedMode', o.skip_checking)
   if (o.stopped !== undefined) {
     set('stopped', o.stopped)
     set('paused', o.stopped)
@@ -99,6 +112,8 @@ export async function add(o: AddOptions): Promise<string> {
   set('ratioLimit', o.ratioLimit)
   set('seedingTimeLimit', o.seedingTimeLimit)
   set('inactiveSeedingTimeLimit', o.inactiveSeedingTimeLimit)
+  set('shareLimitAction', o.shareLimitAction)
+  set('shareLimitsMode', o.shareLimitsMode)
   set('autoTMM', o.autoTMM)
   set('sequentialDownload', o.sequentialDownload)
   set('firstLastPiecePrio', o.firstLastPiecePrio)
@@ -133,9 +148,24 @@ export const removeTags = (hashes: Hashes, tagList: string[]) => act('removeTags
 /** Bytes/s, 0 = unlimited. */
 export const setDownloadLimit = (hashes: Hashes, limit: number) => act('setDownloadLimit', hashes, { limit: Math.max(0, Math.round(limit)) })
 export const setUploadLimit = (hashes: Hashes, limit: number) => act('setUploadLimit', hashes, { limit: Math.max(0, Math.round(limit)) })
-/** -2 = use the global limit, -1 = no limit; ratio as a float, times in minutes. */
-export const setShareLimits = (hashes: Hashes, ratioLimit: number, seedingTimeLimit: number, inactiveSeedingTimeLimit: number) =>
-  act('setShareLimits', hashes, { ratioLimit, seedingTimeLimit, inactiveSeedingTimeLimit })
+/**
+ * -2 = use the global limit, -1 = no limit; ratio as a float, times in minutes. API 2.12 made `shareLimitAction` and
+ * 2.15.3 `shareLimitsMode` required ("Default" keeps the global setting); older servers ignore them.
+ */
+export const setShareLimits = (
+  hashes: Hashes,
+  ratioLimit: number,
+  seedingTimeLimit: number,
+  inactiveSeedingTimeLimit: number,
+  o: { action?: ShareLimitAction; mode?: ShareLimitsMode } = {},
+) =>
+  act('setShareLimits', hashes, {
+    ratioLimit,
+    seedingTimeLimit,
+    inactiveSeedingTimeLimit,
+    shareLimitAction: o.action ?? 'Default',
+    shareLimitsMode: o.mode ?? 'Default',
+  })
 export const setLocation = (hashes: Hashes, location: string) => act('setLocation', hashes, { location })
 /** API 2.8.4+ */
 export const setSavePath = (hashes: Hashes, path: string) => post('torrents/setSavePath', { id: joinHashes(hashes), path })
@@ -152,8 +182,37 @@ export const setFilePriority = (hash: string, ids: number[], priority: FilePrior
 
 /** One URL per line. */
 export const addTrackers = (hash: string, urls: string[]) => post('torrents/addTrackers', { hash, urls: urls.join('\n') })
-export const editTracker = (hash: string, origUrl: string, newUrl: string) => post('torrents/editTracker', { hash, origUrl, newUrl })
-export const removeTrackers = (hash: string, urls: string[]) => post('torrents/removeTrackers', { hash, urls: urls.join('|') })
+/** What an edit of a tracker changes: its URL, its tier (API 2.13+), or both. */
+export interface TrackerChange {
+  newUrl?: string
+  tier?: number
+}
+
+/**
+ * torrents/editTracker. Before Web API 2.13 it takes `origUrl` and a required `newUrl`; since, `url` with `newUrl`
+ * and / or `tier` (0–255), each optional, so only what changed is sent. An older server given only a tier: nothing to do.
+ */
+export function editTracker(hash: string, url: string, change: TrackerChange): Promise<string> {
+  if (apiAtLeast('2.13.0')) return post('torrents/editTracker', { hash, url, newUrl: change.newUrl, tier: change.tier })
+  if (change.newUrl === undefined) return Promise.resolve('')
+  return post('torrents/editTracker', { hash, origUrl: url, newUrl: change.newUrl })
+}
+
+/**
+ * Tracker URLs in a "|"-joined `urls` field. qBittorrent 5.1 (Web API 2.11.4) and later percent-decode each one, as its
+ * own WebUI encodes them; earlier servers take them as they are (a plain URL reads the same either way).
+ */
+const trackerUrls = (urls: readonly string[]): string => (apiAtLeast('2.11.4') ? urls.map(encodeURIComponent) : urls).join('|')
+
+export const removeTrackers = (hash: string, urls: string[]) => post('torrents/removeTrackers', { hash, urls: trackerUrls(urls) })
+
+/** torrents/reannounce to some of a torrent's trackers (Web API 2.11.10+; the server reads `urls`, not `trackers`). */
+export const reannounceTrackers = (hash: string, urls: readonly string[]): Promise<string> =>
+  post('torrents/reannounce', { hashes: hash, urls: urls.map(encodeURIComponent).join('|') })
+
+/** torrents/pieceAvailability (Web API 2.15.1+): how many connected peers have each piece. */
+export const pieceAvailability = (hash: string, signal?: AbortSignal): Promise<number[]> =>
+  getJSON<number[]>('torrents/pieceAvailability', { hash }, signal)
 /** "ip:port" each */
 export const addPeers = (hashes: Hashes, peers: string[]) => post('torrents/addPeers', { hashes: joinHashes(hashes), peers: peers.join('|') })
 /** API 2.9.?+ (4.6) */
@@ -165,8 +224,17 @@ export const removeWebSeeds = (hash: string, urls: string[]) => post('torrents/r
 
 export const createCategory = (category: string, savePath: string, downloadPath?: string) =>
   post('torrents/createCategory', { category, savePath, downloadPath, downloadPathEnabled: downloadPath === undefined ? undefined : !!downloadPath })
-export const editCategory = (category: string, savePath: string, downloadPath?: string) =>
-  post('torrents/editCategory', { category, savePath, downloadPath, downloadPathEnabled: downloadPath === undefined ? undefined : !!downloadPath })
+/**
+ * `downloadPath`: a path, '' for none, undefined to leave it, null for the global setting. Since Web API 2.16.2 the
+ * server keeps whatever a request leaves out; an empty `downloadPathEnabled` means "the global setting" to every version.
+ */
+export const editCategory = (category: string, savePath: string, downloadPath?: string | null) =>
+  post('torrents/editCategory', {
+    category,
+    savePath,
+    downloadPath: downloadPath ?? undefined,
+    downloadPathEnabled: downloadPath === null ? '' : downloadPath === undefined ? undefined : !!downloadPath,
+  })
 /** Names, joined by newlines as the API wants. */
 export const removeCategories = (names: string[]) => post('torrents/removeCategories', { categories: names.join('\n') })
 export const createTags = (names: string[]) => post('torrents/createTags', { tags: names.join(',') })

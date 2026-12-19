@@ -3,12 +3,13 @@ import * as torrentsApi from '~/api/torrents'
 import { t } from '~/i18n'
 import { categorySavePath } from '~/lib/paths'
 import { pref } from '~/state/qbprefs'
-import { categoryList, sync, syncNow } from '~/state/sync'
+import { categoryList, subcategoriesOn, sync, syncNow } from '~/state/sync'
 import { Button } from '~/ui/Button'
 import { createSubmit, Dialog, DialogFoot, openModal } from '~/ui/Dialog'
 import { Select, TextInput } from '~/ui/Field'
 import { PathInput } from '~/ui/PathInput'
 import { SearchBox } from '~/ui/SearchBox'
+import { editCategory } from './categoryRequests'
 import { categoryRows, validCategoryName } from './names'
 import { Subject } from './parts'
 import { pushRecentPath, recentPaths } from './recent'
@@ -52,7 +53,7 @@ export function categoryEditDialog(o: { name?: string; parent?: string } = {}): 
         if (dlMode() === 'yes' && !dlPath().trim()) return refuse('dl', t('actions.need_download_path'))
         const dl = dlMode() === 'default' ? undefined : dlMode() === 'no' ? '' : dlPath().trim()
         const save = savePath().trim()
-        if (editing) await torrentsApi.editCategory(n, save, dl)
+        if (editing) await editCategory(n, save, dl, downloadPathMode(cat?.download_path) !== 'default')
         else await torrentsApi.createCategory(n, save, dl)
         if (save) pushRecentPath(save)
         await syncNow()
@@ -150,7 +151,7 @@ export function setCategoryDialog(o: {
     const group = createUniqueId()
     const [sel, setSel] = createSignal<string | undefined>(o.current)
     const [filter, setFilter] = createSignal('')
-    const rows = createMemo(() => categoryRows(categoryList(), !!sync.server.use_subcategories))
+    const rows = createMemo(() => categoryRows(categoryList(), subcategoriesOn()))
     const shown = createMemo(() => {
       const f = filter().trim().toLowerCase()
       return f ? rows().filter((r) => r.name.toLowerCase().includes(f)) : rows()

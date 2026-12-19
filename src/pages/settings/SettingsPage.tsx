@@ -15,7 +15,7 @@ const FOCUSABLE = 'input:not([disabled]):not([type="hidden"]), select:not([disab
 /** The form of one group: its cards, the error banner and the sticky save bar. */
 function GroupForm(props: { group: GroupId; state: SettingsState; onInvalid: () => void }) {
   const sections = () => SECTIONS[props.group]
-  const anyShown = createMemo(() => sections().some((s) => s.fields.some((f) => props.state.present(f)) || (s.extra && !!props.state.prefs()?.scan_dirs)))
+  const anyShown = createMemo(() => sections().some((s) => s.fields.some((f) => props.state.present(f)) || props.state.extraShown(s)))
   const banner = () =>
     props.state.saveError() || (props.state.attempted() && props.state.errors().size > 0 ? st('fix_n', { n: props.state.errors().size }) : '')
 

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { enSettings } from '~/i18n/en.settings'
 import { zhSettings } from '~/i18n/zh-CN.settings'
@@ -21,6 +23,22 @@ describe('settings field tables', () => {
       expect(zh[`settings.${k}`]?.trim(), k).toBeTruthy()
       expect(en[`settings.${k}`]?.trim(), k).toBeTruthy()
     }
+  })
+
+  it('have every string the page code names by a literal key', () => {
+    const dir = join(process.cwd(), 'src/pages/settings')
+    const files = readdirSync(dir).filter((f) => /\.tsx?$/.test(f))
+    const keys = new Set<string>()
+    for (const f of files)
+      for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/\bst\(\s*'([^']+)'/g)) if (!m[1]!.startsWith('common.')) keys.add(m[1]!)
+    // st(cond ? 'a' : 'b'): both branches.
+    for (const f of files)
+      for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/\bst\([^()]*\?\s*'([^']+)'\s*:\s*'([^']+)'/g)) {
+        keys.add(m[1]!)
+        keys.add(m[2]!)
+      }
+    expect(keys.size).toBeGreaterThan(20)
+    expect([...keys].filter((k) => !has(k) || !Object.prototype.hasOwnProperty.call(en, `settings.${k}`))).toEqual([])
   })
 
   it('take the words every part shares from common.*', () => {
@@ -54,6 +72,22 @@ describe('settings field tables', () => {
       if (f.enableKey) expect(f.kind, f.id).toBe('limit')
     }
     expect(COMPANIONS.has('file_log_age_type')).toBe(true)
+  })
+
+  it('cover what qBittorrent 5.3\'s options page added', () => {
+    const sample: Partial<Record<(typeof GROUP_IDS)[number], string[]>> = {
+      behavior: ['confirm_torrent_deletion', 'store_search_jobs', 'store_search_job_results'],
+      downloads: ['torrent_files_backup_enabled', 'torrent_files_backup_dir', 'torrent_files_finished_backup_dir_enabled', 'torrent_files_finished_backup_dir', 'remove_torrent_file_backup', 'mail_notification_encryption_type'],
+      connection: ['i2p_pex_enabled'],
+      bittorrent: ['share_limits_mode'],
+      webui: ['web_ui_sessions_count_limit'],
+      advanced: ['confirm_remove_all_tags', 'confirm_remove_tracker_from_all_torrents', 'python_executable_path', 'start_paused', 'shutdown_timeout', 'seeding_outgoing_connections', 'enable_multi_connections_from_same_peer_id', 'max_outstanding_block_requests', 'webtorrent_stun_server', 'i2p_inbound_length_variance', 'i2p_outbound_length_variance'],
+    }
+    for (const g of GROUP_IDS) {
+      const ids = new Set(SECTIONS[g].flatMap((s) => s.fields.map((f) => f.id)))
+      for (const id of sample[g] ?? []) expect(ids.has(id), `${g}: ${id}`).toBe(true)
+    }
+    expect(SECTIONS.webui.some((s) => s.extra === 'api-key')).toBe(true)
   })
 
   it('cover the pages of qBittorrent 5.0\'s options dialog', () => {

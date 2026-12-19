@@ -32,6 +32,8 @@ export const COLUMN_IDS = [
   'save_path',
   'completed',
   'ratio_limit',
+  'share_limits_mode',
+  'share_limit_action',
   'seen_complete',
   'last_activity',
   'availability',

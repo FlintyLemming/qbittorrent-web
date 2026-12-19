@@ -3,16 +3,34 @@
  * locations, renames, file priorities, trackers, peers and web seeds, with qBittorrent's 400/404/409 answers.
  */
 import { addRoute } from './api-add'
-import { trackerFailure } from './data'
-import { badRequest, conflict, json, ok, type Reply } from './http'
+import { trackerHealth } from './data'
+import { makeTracker } from './factory'
+import { shareLimitActionOf, shareLimitsModeOf } from './api-add'
+import { badRequest, conflict, json, noContent, notFound, ok, type Reply } from './http'
 import type { FilePriority, MockTorrent, RunMode } from './model'
 import { manualPeer } from './peers'
 import { prefBool } from './prefs'
 import { action, type Ctx, type Routes } from './route'
 import { checkSavePath, inFolder, isUrl, isWebSeed, needMetadata, nowSec, one, parsePeer, selected, validRelPath, validTag } from './select'
 import type { World } from './state'
-import { isComplete, MAX_RATIO } from './torrent'
-import { API_5_1, atLeast } from './version'
+import { isComplete, MAX_RATIO, resetTrackers } from './torrent'
+import { API_5_1, API_NO_CONTENT, API_SET_COMMENT, API_SHARE_ACTION, API_SHARE_MODE, API_TRACKER_ENDPOINTS, atLeast } from './version'
+
+/** Web API 2.11.9: addTrackers / removeTrackers take several hashes ("h1|h2") or "all" in `hash`. */
+const API_TRACKERS_MANY = '2.11.9'
+
+/** QUrl::fromPercentEncoding: %XX decoded, anything malformed left as it is. */
+const percentDecoded = (s: string): string => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+
+/** The answer of an action that sets no result: 200 before Web API 2.11.8, 204 No Content since. */
+const empty = (c: Ctx): Reply => (atLeast(c.w.profile, API_NO_CONTENT) ? noContent() : ok())
+
 
 /**
  * qBittorrent's Torrent::start(mode): a stopped (or failed) torrent starts and announces; a running one only switches
@@ -27,7 +45,10 @@ function startTorrent(w: World, t: MockTorrent, mode: Exclude<RunMode, 'stopped'
   if (!wasStopped) return
   t.error = null
   if (!t.hasMetadata && Number.isFinite(t.metaAt)) t.metaAt = Math.max(t.metaAt, now + 3)
-  for (const tr of t.trackers) tr.updatingUntil = now + 1.5
+  for (const tr of t.trackers) {
+    tr.contacted = false
+    tr.updatingUntil = now + 1.5
+  }
   t.nextAnnounce = now + 1800
   if (t.op?.kind === 'checking') t.op.thenStop = false
   w.log(1, `${w.profile.legacy ? 'Torrent resumed' : 'Torrent started'}. Torrent: "${t.name}"`, nowMs)
@@ -44,6 +65,7 @@ function stop(c: Ctx): Reply {
     if (t.mode === 'stopped') continue
     t.mode = 'stopped'
     t.live.clear()
+    resetTrackers(t)
     c.w.log(1, `${c.w.profile.legacy ? 'Torrent paused' : 'Torrent stopped'}. Torrent: "${t.name}"`, c.now)
   }
   return ok()
@@ -75,6 +97,59 @@ export function moveInQueue(queue: string[], picked: ReadonlySet<string>, how: '
   return q
 }
 
+/** editTracker before Web API 2.13: origUrl → newUrl. */
+function editTrackerOld(c: Ctx): Reply {
+  const t = one(c)
+  const from = c.p.need('origUrl')
+  const to = c.p.need('newUrl').trim()
+  if (!isUrl(to)) throw badRequest('New tracker URL is invalid')
+  const tr = t.trackers.find((x) => x.url === from)
+  if (!tr) throw conflict('Tracker not found')
+  if (from === to) return empty(c)
+  if (t.trackers.some((x) => x.url === to)) throw conflict('New tracker URL already exists')
+  Object.assign(tr, trackerHealth(to), { url: to, contacted: false, updatingUntil: nowSec(c) + 2 })
+  return empty(c)
+}
+
+/**
+ * editTracker since Web API 2.13 (TorrentsController::editTrackerAction): `url` names the tracker, `newUrl` and/or
+ * `tier` (0–255) change it; 204 on success, also when nothing changes. A change makes the torrent announce again.
+ */
+function editTracker(c: Ctx): Reply {
+  const hash = c.p.need('hash')
+  const origUrl = c.p.need('url')
+  const t = c.w.torrents.get(hash.trim().toLowerCase())
+  if (!t) throw notFound()
+  const newUrlParam = c.p.get('newUrl')
+  const tierParam = c.p.get('tier')
+  if (newUrlParam === undefined && tierParam === undefined) throw badRequest('Must specify at least one of [newUrl, tier]')
+  let newTier: number | undefined
+  if (tierParam !== undefined) {
+    if (!/^\s*[+-]?\d+\s*$/.test(tierParam)) throw badRequest('tier must be an integer')
+    newTier = Number(tierParam)
+    if (newTier < 0 || newTier > 255) throw badRequest('tier must be between 0 and 255')
+  }
+  let newUrl: string | undefined
+  if (newUrlParam !== undefined) {
+    if (!isUrl(newUrlParam.trim())) throw badRequest('New tracker URL is invalid')
+    if (newUrlParam.trim() !== origUrl) newUrl = newUrlParam.trim()
+  }
+  if (newUrl === undefined && newTier === undefined) return noContent()
+  if (newUrl !== undefined && t.trackers.some((x) => x.url === newUrl)) throw conflict('New tracker URL already exists')
+  const tr = t.trackers.find((x) => x.url === origUrl)
+  if (!tr) throw conflict('Tracker not found')
+  if (newUrl === undefined && tr.tier === newTier) return noContent()
+  const now = nowSec(c)
+  if (newUrl !== undefined) Object.assign(tr, trackerHealth(newUrl), { url: newUrl, contacted: false })
+  if (newTier !== undefined) tr.tier = newTier
+  // forceReannounce()
+  if (t.mode !== 'stopped') {
+    t.nextAnnounce = now + 1800
+    for (const x of t.trackers) x.updatingUntil = now + 2
+  }
+  return noContent()
+}
+
 const queueMove = (how: 'up' | 'down' | 'top' | 'bottom') =>
   action((c) => {
     needQueueing(c.w)
@@ -101,10 +176,12 @@ export const torrentActionRoutes: Routes = {
   }),
   'torrents/reannounce': action((c) => {
     const now = nowSec(c)
+    // 2.11.10: `urls` names the trackers to reannounce to (all of them otherwise).
+    const urls = atLeast(c.w.profile, '2.11.10') ? new Set(c.p.list('urls', '|').map(percentDecoded)) : new Set<string>()
     for (const t of selected(c)) {
       if (t.mode === 'stopped') continue
-      t.nextAnnounce = now + 1800
-      for (const tr of t.trackers) tr.updatingUntil = now + 2
+      if (!urls.size) t.nextAnnounce = now + 1800
+      for (const tr of t.trackers) if (!urls.size || urls.has(tr.url)) tr.updatingUntil = now + 2
     }
     return ok()
   }),
@@ -188,11 +265,16 @@ export const torrentActionRoutes: Routes = {
     const seeding = c.p.needNum('seedingTimeLimit')
     // Required since inactive seeding limits exist (4.6); older servers did not know the parameter.
     const inactive = atLeast(c.w.profile, '2.9.2') ? c.p.needNum('inactiveSeedingTimeLimit') : (c.p.num('inactiveSeedingTimeLimit') ?? -2)
+    // 2.12 requires the action and 2.15.3 the mode; a value it does not know is "Default", as Utils::String::toEnum does.
+    const act = atLeast(c.w.profile, API_SHARE_ACTION) ? shareLimitActionOf(c.p.need('shareLimitAction')) : undefined
+    const mode = atLeast(c.w.profile, API_SHARE_MODE) ? shareLimitsModeOf(c.p.need('shareLimitsMode')) : undefined
     for (const t of list) {
       t.ratioLimit = shareLimit(ratio, MAX_RATIO)
       if (t.ratioLimit >= 0) t.ratioLimit = Math.round(t.ratioLimit * 100) / 100
       t.seedingTimeLimit = Math.round(shareLimit(seeding, MAX_SEEDING_MINUTES))
       t.inactiveSeedingTimeLimit = Math.round(shareLimit(inactive, MAX_SEEDING_MINUTES))
+      if (act) t.shareLimitAction = act
+      if (mode) t.shareLimitsMode = mode
     }
     return ok()
   }),
@@ -273,45 +355,41 @@ export const torrentActionRoutes: Routes = {
   }),
 
   'torrents/addTrackers': action((c) => {
-    const t = one(c)
+    const many = atLeast(c.w.profile, API_TRACKERS_MANY)
+    const list = many ? selected(c, 'hash') : [one(c)]
+    const lines = c.p.need('urls').split(/\r?\n/)
     const now = nowSec(c)
-    let tier = t.trackers.reduce((n, tr) => Math.max(n, tr.tier), -1) + 1
-    let blank = false
-    for (const line of c.p.need('urls').split(/\r?\n/)) {
-      const url = line.trim()
-      if (!url) {
-        // A blank line starts the next tier.
-        if (!blank) tier++
-        blank = true
-        continue
+    for (const t of list) {
+      let tier = t.trackers.reduce((n, tr) => Math.max(n, tr.tier), -1) + 1
+      let blank = false
+      for (const line of lines) {
+        const url = line.trim()
+        if (!url) {
+          // A blank line starts the next tier.
+          if (!blank) tier++
+          blank = true
+          continue
+        }
+        blank = false
+        if (!isUrl(url) || t.trackers.some((tr) => tr.url === url)) continue
+        t.trackers.push(makeTracker(url, tier, 0.7, now + 2))
       }
-      blank = false
-      if (!isUrl(url) || t.trackers.some((tr) => tr.url === url)) continue
-      t.trackers.push({ url, tier, failure: trackerFailure(url), updatingUntil: now + 2, share: 0.7 })
     }
-    return ok()
+    return empty(c)
   }),
-  'torrents/editTracker': action((c) => {
-    const t = one(c)
-    const from = c.p.need('origUrl')
-    const to = c.p.need('newUrl').trim()
-    if (!isUrl(to)) throw badRequest('New tracker URL is invalid')
-    const tr = t.trackers.find((x) => x.url === from)
-    if (!tr) throw conflict('Tracker not found')
-    if (from === to) return ok()
-    if (t.trackers.some((x) => x.url === to)) throw conflict('New tracker URL already exists')
-    tr.url = to
-    tr.failure = trackerFailure(to)
-    tr.updatingUntil = nowSec(c) + 2
-    return ok()
-  }),
+  'torrents/editTracker': action((c) => (atLeast(c.w.profile, API_TRACKER_ENDPOINTS) ? editTracker(c) : editTrackerOld(c))),
   'torrents/removeTrackers': action((c) => {
-    const t = one(c)
-    const urls = new Set(c.p.list('urls', '|'))
-    t.trackers = t.trackers.filter((tr) => !urls.has(tr.url))
-    // What is left announces again (unless the torrent is stopped).
-    if (t.mode !== 'stopped') for (const tr of t.trackers) tr.updatingUntil = nowSec(c) + 1.5
-    return ok()
+    const many = atLeast(c.w.profile, API_TRACKERS_MANY)
+    const hash = c.p.need('hash')
+    const list = many ? (hash.trim() === '*' ? [...c.w.torrents.values()] : selected(c, 'hash')) : [one(c)]
+    const urls = new Set(c.p.list('urls', '|').map((u) => (many ? percentDecoded(u) : u)))
+    for (const t of list) {
+      const before = t.trackers.length
+      t.trackers = t.trackers.filter((tr) => !urls.has(tr.url))
+      // What is left announces again (unless the torrent is stopped).
+      if (t.trackers.length !== before && t.mode !== 'stopped') for (const tr of t.trackers) tr.updatingUntil = nowSec(c) + 1.5
+    }
+    return empty(c)
   }),
   'torrents/addPeers': action((c) => {
     const list = selected(c)
@@ -367,9 +445,18 @@ export const torrentActionRoutes: Routes = {
       const tags = c.p.list('tags', ',').filter(validTag)
       c.w.ensureTags(tags)
       for (const t of list) t.tags = new Set(tags)
-      return ok()
+      return empty(c)
     },
     { since: API_5_1 },
+  ),
+  'torrents/setComment': action(
+    (c) => {
+      const list = selected(c)
+      const comment = c.p.need('comment').trim()
+      for (const t of list) t.comment = comment
+      return empty(c)
+    },
+    { since: API_SET_COMMENT },
   ),
 
 }

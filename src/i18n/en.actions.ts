@@ -89,12 +89,17 @@ export const enActions: Record<keyof typeof zhActions, string> = {
   'actions.start_torrent': 'Start torrent',
   'actions.top_of_queue': 'Add to top of queue',
   'actions.skip_check': 'Skip hash check',
+  'actions.seed_mode': 'Seed mode',
+  'actions.seed_mode_hint': 'Assume all files of the torrent are present and match its hashes, and skip the initial hash check. A piece is checked when a peer first asks for it; if that check fails, all files are rechecked.',
   'actions.more_options': 'More options',
   'actions.dl_limit': 'Download limit',
   'actions.ul_limit': 'Upload limit',
   'actions.add_nothing': 'Enter links or choose .torrent files',
   'actions.add_failed': 'Nothing was added: the torrents may already be in the list, or the links are not valid.',
   'actions.added': '{n|Added {n} torrent|Added {n} torrents}',
+  'actions.add_pending': '{n|Fetching {n} torrent: it is added once it arrives|Fetching {n} torrents: they are added once they arrive}',
+  'actions.add_and_pending': ', {n} more being fetched',
+  'actions.add_and_failed': '{n|, {n} not added (it may already be in the list)|, {n} not added (they may already be in the list)}',
 
   // Delete
   'actions.delete_title': 'Remove torrents',
@@ -169,6 +174,15 @@ export const enActions: Record<keyof typeof zhActions, string> = {
   'actions.share_ratio': 'Ratio',
   'actions.share_seed_time': 'Seeding time',
   'actions.share_inactive_time': 'Inactive seeding time',
+  'actions.share_limits_mode': 'Mode',
+  'actions.share_action': 'When a limit is reached',
+  'actions.share_default': 'Default',
+  'actions.share_match_any': 'Match any limit',
+  'actions.share_match_all': 'Match all the limits',
+  'actions.share_act_stop': 'Stop torrent',
+  'actions.share_act_remove': 'Remove torrent',
+  'actions.share_act_remove_content': 'Remove torrent and delete its files',
+  'actions.share_act_super_seeding': 'Enable super seeding',
 
   // Confirmations
   'actions.auto_tmm_title': 'Enable automatic management',

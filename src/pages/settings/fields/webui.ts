@@ -32,8 +32,12 @@ export const webui: readonly Section[] = [
       { id: 'web_ui_max_auth_fail_count', kind: 'number', unit: 'times', min: 0 },
       { id: 'web_ui_ban_duration', kind: 'number', unit: 's', min: 1 },
       { id: 'web_ui_session_timeout', kind: 'number', unit: 's', min: 0 },
+      // 5.3+
+      { id: 'web_ui_sessions_count_limit', kind: 'number', min: 0, help: 'h.zero_unlimited' },
     ],
   },
+  // 5.2+: a key other programs send instead of signing in; made and removed by requests of its own, not by saving.
+  { id: 'apikey', note: true, extra: 'api-key', fields: [] },
   {
     id: 'altui',
     warn: 'altui_warn',

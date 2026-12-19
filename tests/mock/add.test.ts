@@ -2,13 +2,15 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { bencode, decodeTorrent, type BDict } from '../../mock/bencode'
+import { API_5_0 } from '../../mock/version'
 import { startMock, type Harness } from './harness'
 
 type Info = Record<string, unknown> & { hash: string; name: string; state: string }
 
 let h: Harness
+// qBittorrent 5.0's answers ("Ok." / "Fails."); webapi216.test.ts has 5.3's.
 beforeEach(async () => {
-  h = await startMock()
+  h = await startMock({ api: API_5_0 })
   await h.login()
 })
 afterEach(() => h.close())

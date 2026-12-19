@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,11 +9,19 @@ vi.mock('~/api/app', () => ({
   networkInterfaceAddresses: vi.fn(async () => ['192.168.1.2']),
   directoryContent: vi.fn(async () => []),
   sendTestEmail: vi.fn(async () => 'Ok.'),
+  buildInfo: vi.fn(async () => ({ qt: '6.8', libtorrent: '2.1.0.0', boost: '1.86', openssl: '3.4', zlib: '1.3', bitness: 64, platform: 'linux' })),
+}))
+
+vi.mock('~/pages/settings/apikey', async (actual) => ({
+  ...(await actual<typeof import('~/pages/settings/apikey')>()),
+  rotateApiKey: vi.fn(async () => 'qbt_0123456789abcdefghijklmnopqrstuv'),
+  deleteApiKey: vi.fn(async () => ''),
 }))
 
 import * as appApi from '~/api/app'
 import { ApiError } from '~/api/http'
 import type { Preferences } from '~/api/types'
+import * as keyApi from '~/pages/settings/apikey'
 import SettingsPage from '~/pages/settings/SettingsPage'
 import { loadQbPrefs, qbPrefs } from '~/state/qbprefs'
 import { confirmLeave, parseHash } from '~/state/router'
@@ -52,6 +60,8 @@ beforeEach(() => {
   vi.mocked(appApi.preferences).mockImplementation(async () => structuredClone(server))
   vi.mocked(appApi.directoryContent).mockReset()
   vi.mocked(appApi.directoryContent).mockResolvedValue([])
+  vi.mocked(keyApi.rotateApiKey).mockClear()
+  vi.mocked(keyApi.deleteApiKey).mockClear()
   setPrefs.mockReset()
   setPrefs.mockImplementation(async (changed) => {
     const { web_ui_password: _pw, ...rest } = changed
@@ -347,5 +357,102 @@ describe('SettingsPage', () => {
     page()
     expect(await screen.findByText('qBittorrent 返回了无法识别的内容')).toBeTruthy()
     expect(screen.queryByText(/bad_json/)).toBeNull()
+  })
+
+  describe('on qBittorrent 5.3 (Web API 2.16.2)', () => {
+    /** What 5.3 sends instead of BASE's 5.0 keys: export dirs and use_subcategories are gone, backups are new. */
+    const on53 = () => {
+      delete server.export_dir
+      delete server.export_dir_fin
+      Object.assign(server, {
+        torrent_files_backup_enabled: false,
+        torrent_files_backup_dir: 'backup',
+        torrent_files_finished_backup_dir_enabled: false,
+        torrent_files_finished_backup_dir: 'backup',
+        remove_torrent_file_backup: false,
+        max_ratio_enabled: false,
+        max_ratio: -1,
+        max_seeding_time_enabled: false,
+        max_seeding_time: -1,
+        max_inactive_seeding_time_enabled: false,
+        max_inactive_seeding_time: -1,
+        share_limits_mode: 'MatchAny',
+        max_ratio_act: 0,
+        web_ui_api_key: '',
+        webtorrent_stun_server: 'stun.l.google.com:19302',
+        enable_multi_connections_from_same_peer_id: false,
+        memory_working_set_limit: 512,
+        resolve_peer_countries: true,
+      })
+    }
+
+    it('turns a seeding limit on with its value, though the number was not touched', async () => {
+      on53()
+      page('bittorrent')
+      const sw = await screen.findByRole('switch', { name: '分享率达到' })
+      expect((screen.getByRole('textbox', { name: '分享率达到' }) as HTMLInputElement).value).toBe('1')
+      fireEvent.click(sw)
+      fireEvent.change(screen.getByLabelText('触发条件'), { target: { value: 'MatchAll' } })
+      fireEvent.click(screen.getByRole('button', { name: '保存更改' }))
+      // Without max_ratio, 5.3 would leave the limit off (and 5.0 would set it to 0).
+      await waitFor(() => expect(setPrefs).toHaveBeenCalledWith({ max_ratio_enabled: true, max_ratio: 1, share_limits_mode: 'MatchAll' }))
+    })
+
+    it('shows the .torrent backups instead of the export folders', async () => {
+      on53()
+      page()
+      expect(await screen.findByRole('heading', { name: '备份 .torrent 文件' })).toBeTruthy()
+      expect(screen.queryByText('复制 .torrent 文件到')).toBeNull()
+      const dir = screen.getByLabelText('备份文件夹') as HTMLInputElement
+      expect(dir.disabled).toBe(true)
+      fireEvent.click(screen.getByRole('switch', { name: '保存 .torrent 文件的备份' }))
+      fireEvent.input(dir, { target: { value: '/srv/torrents' } })
+      fireEvent.click(screen.getByRole('button', { name: '保存更改' }))
+      await waitFor(() => expect(setPrefs).toHaveBeenCalledWith({ torrent_files_backup_enabled: true, torrent_files_backup_dir: '/srv/torrents' }))
+    })
+
+    it('hides what the server’s libtorrent and platform cannot use', async () => {
+      on53()
+      vi.mocked(appApi.buildInfo).mockResolvedValueOnce({ qt: '6.8', libtorrent: '2.0.11.0', boost: '1.86', openssl: '3.4', zlib: '1.3', bitness: 64, platform: 'linux' })
+      page('advanced')
+      expect(await screen.findByRole('switch', { name: '解析用户所在的国家或地区' })).toBeTruthy()
+      expect(screen.queryByLabelText('WebTorrent NAT 穿透使用的 STUN 服务器')).toBeNull()
+      expect(screen.queryByText('允许来自同一 Peer ID 的多个连接')).toBeNull()
+      expect(screen.queryByLabelText('物理内存使用上限')).toBeNull()
+    })
+
+    it('shows the 5.3 libtorrent settings on a libtorrent 2.1 build', async () => {
+      on53()
+      page('advanced')
+      expect(await screen.findByLabelText('WebTorrent NAT 穿透使用的 STUN 服务器')).toBeTruthy()
+      expect(screen.getByRole('switch', { name: '允许来自同一 Peer ID 的多个连接' })).toBeTruthy()
+      // Linux: qBittorrent cannot hold its memory to a limit there.
+      expect(screen.queryByLabelText('物理内存使用上限')).toBeNull()
+    })
+
+    it('generates, copies and deletes the API key at once, after asking', async () => {
+      on53()
+      page('webui')
+      const box = (await screen.findByRole('textbox', { name: 'API 密钥' })) as HTMLInputElement
+      expect(box.value).toBe('')
+      expect((screen.getByRole('button', { name: '删除 API 密钥' }) as HTMLButtonElement).disabled).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: '生成 API 密钥' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '生成 API 密钥' }))
+      await waitFor(() => expect(keyApi.rotateApiKey).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(box.value).toBe(`qbt_${'•'.repeat(26)}qrstuv`))
+      // Not a preference: nothing to save.
+      expect((screen.getByRole('button', { name: '保存更改' }) as HTMLButtonElement).disabled).toBe(true)
+      expect(setPrefs).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: '删除 API 密钥' }))
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除 API 密钥' }))
+      await waitFor(() => expect(keyApi.deleteApiKey).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(box.value).toBe(''))
+    })
+
+    it('has no API key card before 5.2', async () => {
+      page('webui')
+      await screen.findByLabelText('端口')
+      expect(screen.queryByRole('heading', { name: 'API 密钥' })).toBeNull()
+    })
   })
 })

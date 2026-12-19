@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
+import { API_5_0 } from '../../mock/version'
 import { startMock, type Harness } from './harness'
 
 type Main = {
@@ -26,7 +27,8 @@ async function main(rid: number): Promise<Main> {
 
 describe('sync/maindata', () => {
   it('starts with a full update of ~30 torrents in every state', async () => {
-    h = await startMock()
+    // As 5.0 sends them (5.3: webapi216-sync.test.ts).
+    h = await startMock({ api: API_5_0 })
     await h.login()
     const d = await main(0)
     expect(d.full_update).toBe(true)
@@ -68,7 +70,8 @@ describe('sync/maindata', () => {
   })
 
   it('reflects actions: state, removals, categories, tags, trackers', async () => {
-    h = await startMock()
+    // As 5.0 sends them (5.3: webapi216-sync.test.ts).
+    h = await startMock({ api: API_5_0 })
     await h.login()
     let rid = (await main(0)).rid
     const fedora = hashOf('Fedora-Workstation-Live-x86_64-41')
@@ -102,7 +105,8 @@ describe('sync/maindata', () => {
 
 describe('sync/torrentPeers', () => {
   it('lists connected peers keyed by ip:port and diffs later polls', async () => {
-    h = await startMock()
+    // As 5.0 sends them (5.3: webapi216-sync.test.ts).
+    h = await startMock({ api: API_5_0 })
     await h.login()
     const ubuntu = hashOf('ubuntu-24.04.1-desktop-amd64.iso')
     const r = (await h.get('sync/torrentPeers', { hash: ubuntu, rid: 0 })).json<{ rid: number; full_update: boolean; show_flags: boolean; peers: Record<string, Record<string, unknown>> }>()

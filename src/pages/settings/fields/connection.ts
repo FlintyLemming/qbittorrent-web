@@ -57,12 +57,15 @@ export const connection: readonly Section[] = [
     ],
   },
   {
+    // libtorrent 2 only, as in qBittorrent's own options page.
     id: 'i2p',
     fields: [
-      { id: 'i2p_enabled', kind: 'switch' },
-      { id: 'i2p_address', kind: 'text', dependsOn: 'i2p_enabled' },
-      { id: 'i2p_port', kind: 'number', min: 1, max: 65535, dependsOn: 'i2p_enabled' },
-      { id: 'i2p_mixed_mode', kind: 'switch', help: true, dependsOn: 'i2p_enabled' },
+      { id: 'i2p_enabled', kind: 'switch', lt: '2' },
+      { id: 'i2p_address', kind: 'text', dependsOn: 'i2p_enabled', lt: '2' },
+      { id: 'i2p_port', kind: 'number', min: 1, max: 65535, dependsOn: 'i2p_enabled', lt: '2' },
+      { id: 'i2p_mixed_mode', kind: 'switch', help: true, dependsOn: 'i2p_enabled', lt: '2' },
+      // 5.3+, libtorrent 2.1+.
+      { id: 'i2p_pex_enabled', kind: 'switch', restart: true, dependsOn: 'i2p_enabled', lt: '2.1' },
     ],
   },
   {

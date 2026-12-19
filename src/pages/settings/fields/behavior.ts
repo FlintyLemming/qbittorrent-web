@@ -42,7 +42,17 @@ export const behavior: readonly Section[] = [
     id: 'misc',
     fields: [
       { id: 'status_bar_external_ip', kind: 'switch' },
+      // 5.1+: whether qBittorrent's own interfaces ask before deleting torrents.
+      { id: 'confirm_torrent_deletion', kind: 'switch' },
       { id: 'delete_torrent_content_files', kind: 'switch', help: true },
+    ],
+  },
+  {
+    // 5.3+: search tabs (and their results) kept across restarts.
+    id: 'search',
+    fields: [
+      { id: 'store_search_jobs', kind: 'switch', help: true },
+      { id: 'store_search_job_results', kind: 'switch', dependsOn: 'store_search_jobs' },
     ],
   },
 ]

@@ -52,7 +52,10 @@ function Signed() {
   createEffect(() => {
     const s = sync.server
     const name = `qBittorrent ${appVersion()}`.trim()
-    document.title = sync.ready ? `[D: ${formatSpeed(s.dl_info_speed)}, U: ${formatSpeed(s.up_info_speed)}] ${name}` : name
+    // While the whole session is paused (5.3+) the title says so instead of the speeds, as qBittorrent's WebUI does.
+    if (!sync.ready) document.title = name
+    else if (s.session_state === true) document.title = `${t('app.title_paused')} ${name}`
+    else document.title = `[D: ${formatSpeed(s.dl_info_speed)}, U: ${formatSpeed(s.up_info_speed)}] ${name}`
   })
 
   return (

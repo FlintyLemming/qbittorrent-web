@@ -14,12 +14,12 @@ import { copyText } from '~/lib/copytext'
 import { reportError } from '~/lib/errors'
 import { splitTagInput, tagList as torrentTags, validTagName } from '~/lib/torrent'
 import { pref } from '~/state/qbprefs'
-import { sync, syncNow, torrentByHash } from '~/state/sync'
+import { subcategoriesOn, sync, syncNow, torrentByHash } from '~/state/sync'
 import { confirmDialog } from '~/ui/Dialog'
 import type { MenuItem } from '~/ui/Menu'
 import { toast } from '~/ui/Toast'
 import { act } from './dialogs/errors'
-import { commonValue, shareFormOf } from './dialogs/limits'
+import { commonValue, limitsModeOf, shareActionOf, shareFormOf } from './dialogs/limits'
 import { hasMetadata, selectionFlags, toggleTargets } from './dialogs/selection'
 
 export interface AddDialogInput {
@@ -53,12 +53,14 @@ const hashesOf = (list: readonly Torrent[]): string[] => list.map((x) => x.hash)
 export async function openAddDialog(input: AddDialogInput = {}): Promise<void> {
   const mod = await lazy(() => import('./dialogs/AddDialog'))
   if (!mod) return
-  const { addTorrentDialog, feedOpenAddDialog } = mod
+  const { addOutcomeMessage, addTorrentDialog, feedOpenAddDialog } = mod
   // Already open (a second drop or paste): what came in joins it.
   if (feedOpenAddDialog(input)) return
-  const n = await addTorrentDialog(input)
-  if (!n) return
-  toast.success(t('actions.added', { n }))
+  const outcome = await addTorrentDialog(input)
+  if (!outcome) return
+  // Web API 2.14+ says how many went in, how many are still being fetched and how many were refused.
+  const msg = addOutcomeMessage(outcome)
+  toast[msg.tone](msg.text)
   await syncNow()
 }
 
@@ -76,6 +78,11 @@ export async function stopTorrents(hashes: string[]): Promise<void> {
 export async function confirmDelete(hashes: string[]): Promise<void> {
   const list = live(hashes)
   if (!list.length) return
+  // qBittorrent 5.3's "confirm torrent deletion" off: removed at once, files kept, as its own WebUI does.
+  if (pref<boolean>('confirm_torrent_deletion', true) === false) {
+    await act(() => torrentsApi.remove(hashesOf(list), false))
+    return
+  }
   const mod = await lazy(() => import('./dialogs/DeleteDialog'))
   if (!mod) return
   const { deleteDialog } = mod
@@ -199,12 +206,23 @@ export async function openShareLimitsDialog(hashes: string[]): Promise<void> {
   const ratio = commonValue(list.map((x) => x.ratio_limit))
   const seed = commonValue(list.map((x) => x.seeding_time_limit))
   const inactive = commonValue(list.map((x) => x.inactive_seeding_time_limit ?? -2))
+  // API 2.12 added what happens when a limit is reached, 2.15.3 whether any or all of them must be: each starts as the
+  // torrents have it, so that it is sent back unchanged with new limits (setShareLimits requires both from then on).
+  const withAction = apiAtLeast('2.12.0')
+  const withMode = apiAtLeast('2.15.3')
+  const action = withAction ? commonValue(list.map((x) => shareActionOf(x.share_limit_action))) : undefined
+  const limitsMode = withMode ? commonValue(list.map((x) => limitsModeOf(x.share_limits_mode))) : undefined
   const ok = await shareLimitsDialog({
     names: namesOf(list),
-    // Torrents with different limits start from "global", as qBittorrent's dialog does.
-    form: shareFormOf(ratio ?? -2, seed ?? -2, inactive ?? -2),
+    // Torrents with different limits start from "global" (and "default"), as qBittorrent's dialog does.
+    form: shareFormOf(ratio ?? -2, seed ?? -2, inactive ?? -2, { action, limitsMode }),
     inactive: apiAtLeast('2.9.2'),
-    submit: (l) => torrentsApi.setShareLimits(ids, l.ratioLimit, l.seedingTimeLimit, l.inactiveSeedingTimeLimit).then(() => {}),
+    action: withAction,
+    limitsMode: withMode,
+    submit: (l) =>
+      torrentsApi
+        .setShareLimits(ids, l.ratioLimit, l.seedingTimeLimit, l.inactiveSeedingTimeLimit, { action: l.action, mode: l.limitsMode })
+        .then(() => {}),
   })
   if (ok) await syncNow()
 }
@@ -398,7 +416,7 @@ export async function openSubcategoryDialog(parent: string): Promise<void> {
 export async function confirmRemoveCategories(names: string[]): Promise<void> {
   if (!names.length) return
   // With subcategories on, qBittorrent removes a category's subcategories with it: say so.
-  const subs = !!sync.server.use_subcategories && Object.keys(sync.categories).some((c) => names.some((n) => c.startsWith(n + '/')))
+  const subs = subcategoriesOn() && Object.keys(sync.categories).some((c) => names.some((n) => c.startsWith(n + '/')))
   const message = names.length === 1 ? t('actions.remove_category_one', { name: names[0]! }) : t('actions.remove_category_many', { n: names.length })
   const ok = await confirmDialog({
     title: t('actions.remove_category_title'),

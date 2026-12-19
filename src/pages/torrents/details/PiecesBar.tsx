@@ -1,13 +1,26 @@
 import { createEffect, onCleanup, onMount } from 'solid-js'
 import type { PieceState } from '~/api/types'
-import { pieceRuns } from './pieces'
+import { availabilityRuns, pieceRuns, type PieceRun } from './pieces'
 
 /**
  * The pieces of a torrent as one bar on a <canvas>: downloaded in the accent blue, downloading in amber (green would read
- * as done), missing as the track. Drawn in device pixels (sharp on high-DPI screens) with colours read from the CSS tokens, so it follows the
- * theme; redrawn when the data, its size, the theme or the screen's pixel ratio change.
+ * as done), missing as the track.
  */
-export function PiecesBar(props: { states: readonly PieceState[] | undefined; label: string }) {
+export const PiecesBar = (props: { states: readonly PieceState[] | undefined; label: string }) => (
+  <RunsBar runs={(cols) => pieceRuns(props.states ?? [], cols)} label={props.label} />
+)
+
+/** How many peers have each piece (Web API 2.15.1+): the accent blue, deeper where more peers have it. */
+export const AvailabilityBar = (props: { values: readonly number[] | undefined; label: string }) => (
+  <RunsBar runs={(cols) => availabilityRuns(props.values ?? [], cols)} label={props.label} />
+)
+
+/**
+ * A bar of runs on a <canvas>, drawn in device pixels (sharp on high-DPI screens) with colours read from the CSS
+ * tokens, so it follows the theme; redrawn when the data (what `runs` reads), its size, the theme or the screen's pixel
+ * ratio change.
+ */
+function RunsBar(props: { runs: (cols: number) => PieceRun[]; label: string }) {
   let canvas!: HTMLCanvasElement
   let frame = 0
 
@@ -27,7 +40,7 @@ export function PiecesBar(props: { states: readonly PieceState[] | undefined; la
     ctx.fillRect(0, 0, w, h)
     const have = color('--blue')
     const busy = color('--warn')
-    for (const r of pieceRuns(props.states ?? [], w)) {
+    for (const r of props.runs(w)) {
       ctx.globalAlpha = r.alpha
       ctx.fillStyle = r.state === 1 ? busy : have
       ctx.fillRect(r.start, 0, r.end - r.start, h)
@@ -40,8 +53,9 @@ export function PiecesBar(props: { states: readonly PieceState[] | undefined; la
   }
 
   onMount(() => {
+    // Tracks the data `runs` reads (the canvas width does not matter here).
     createEffect(() => {
-      void props.states
+      props.runs(1)
       schedule()
     })
     if (typeof ResizeObserver !== 'undefined') {

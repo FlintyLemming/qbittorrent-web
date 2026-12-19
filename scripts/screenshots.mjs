@@ -126,9 +126,11 @@ try {
   const ok = await cdp.eval(`(async () => {
     localStorage.setItem('qbw.locale', JSON.stringify('zh-CN'))
     const r = await fetch('api/v2/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: ${JSON.stringify(MOCK_LOGIN)} })
-    return (await r.text()).trim()
+    const text = (await r.text()).trim()
+    // qBittorrent 5.1+ signs in with an empty 200/204, older versions with "Ok."
+    return r.ok && text !== 'Fails.' ? 'ok' : r.status + ' ' + text
   })()`)
-  if (ok !== 'Ok.') throw new Error(`mock sign-in failed: ${ok} (is ${BASE} running pnpm dev:mock?)`)
+  if (ok !== 'ok') throw new Error(`mock sign-in failed: ${ok} (is ${BASE} running pnpm dev:mock?)`)
   for (const s of SHOTS) await shoot(cdp, s)
   ws.close()
 } finally {

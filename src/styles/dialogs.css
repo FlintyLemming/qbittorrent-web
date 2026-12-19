@@ -313,6 +313,20 @@
   flex-wrap: wrap;
   gap: 8px 18px;
 }
+/* A checkbox whose explanation is its tooltip (and, for screen readers, its description). */
+.ta-check-hint {
+  position: relative;
+  display: inline-flex;
+}
+.ta-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .ta-more {
   align-self: flex-start;
@@ -367,6 +381,25 @@
 }
 .ta-share-row .ta-unit-field {
   width: 100%;
+}
+/* Mode and "when a limit is reached": label | select, under the limits. */
+.ta-share-after {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 240px);
+  align-items: center;
+  gap: 6px 12px;
+  padding-left: 20px;
+}
+.ta-share-after > .select,
+.ta-share-after > .select select {
+  width: 100%;
+}
+.ta-share-k {
+  color: var(--t2);
+  font-size: 13px;
+}
+.ta-share-k.disabled {
+  color: var(--t3);
 }
 
 /* ---- Pick lists (set category, set tags) ---- */
@@ -503,6 +536,15 @@
   .ta-share-rows {
     grid-template-columns: minmax(0, 1fr) minmax(0, 140px);
     padding-left: 0;
+  }
+  .ta-share-after {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-left: 0;
+  }
+  .ta-share-k {
+    margin-top: 4px;
+    font-size: 12.5px;
   }
   .ta-hint {
     flex-direction: column;

@@ -3,7 +3,7 @@
 一个轻量的 qBittorrent WebUI，界面风格沿用 [openlist-web](https://github.com/FlintyLemming/openlist-web)：白色画布、
 浅灰蓝侧栏、紧凑的 28px 行高、顶部下划线标签页，完整支持暗色主题、中英双语和手机布局。
 
-基于 SolidJS + TypeScript + Vite，直接调用 qBittorrent Web API v2，兼容 qBittorrent 4.6 – 5.x。
+基于 SolidJS + TypeScript + Vite，直接调用 qBittorrent Web API v2，兼容 qBittorrent 4.6 – 5.3（Web API 2.9 – 2.16）。
 
 ![种子列表（浅色）](docs/screenshots/torrents.png)
 
@@ -48,7 +48,7 @@ QBT_BACKEND=http://192.168.1.10:8080 pnpm dev
 pnpm dev:mock
 ```
 
-模拟 qBittorrent 4.6（Web API 2.9）以检查兼容性：
+模拟后端默认表现为 qBittorrent 5.3（Web API 2.16.2）。模拟旧版本以检查兼容性，例如 4.6（Web API 2.9）；5.0 用 `2.11.2`，5.2 用 `2.15.1`：
 
 ```bash
 QBT_MOCK_API=2.9.3 pnpm dev:mock

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { bytesToKiB, commonValue, kibText, kibToBytes, parseKiBField, shareFormOf, shareLimitsOf } from '~/pages/torrents/dialogs/limits'
+import {
+  bytesToKiB,
+  commonValue,
+  kibText,
+  kibToBytes,
+  limitsModeOf,
+  parseKiBField,
+  shareActionOf,
+  shareFormOf,
+  shareLimitsOf,
+} from '~/pages/torrents/dialogs/limits'
 
 describe('speed limits', () => {
   it('converts between bytes/s and KiB/s, 0 or less meaning none', () => {
@@ -42,13 +52,36 @@ describe('share limits', () => {
 
   it('writes the API values; an unticked custom limit is "none"', () => {
     const base = shareFormOf(-2, -2, -2)
-    expect(shareLimitsOf(base)).toEqual({ ratioLimit: -2, seedingTimeLimit: -2, inactiveSeedingTimeLimit: -2 })
-    expect(shareLimitsOf({ ...base, mode: 'unlimited' })).toEqual({ ratioLimit: -1, seedingTimeLimit: -1, inactiveSeedingTimeLimit: -1 })
+    const after = { action: 'Default', limitsMode: 'Default' }
+    expect(shareLimitsOf(base)).toEqual({ ratioLimit: -2, seedingTimeLimit: -2, inactiveSeedingTimeLimit: -2, ...after })
+    expect(shareLimitsOf({ ...base, mode: 'unlimited' })).toEqual({ ratioLimit: -1, seedingTimeLimit: -1, inactiveSeedingTimeLimit: -1, ...after })
     expect(shareLimitsOf({ ...base, mode: 'custom', ratioOn: true, ratio: '2', seedOn: true, seed: '90' })).toEqual({
       ratioLimit: 2,
       seedingTimeLimit: 90,
       inactiveSeedingTimeLimit: -1,
+      ...after,
     })
+  })
+
+  it('keeps the action and mode (API 2.12 / 2.15.3) whatever the limits, so new limits never reset them', () => {
+    const form = shareFormOf(-2, -2, -2, { action: 'RemoveWithContent', limitsMode: 'MatchAll' })
+    expect(form).toMatchObject({ mode: 'global', action: 'RemoveWithContent', limitsMode: 'MatchAll' })
+    expect(shareFormOf(-1, -1, -1, { action: 'Stop' })).toMatchObject({ mode: 'unlimited', action: 'Stop', limitsMode: 'Default' })
+    expect(shareFormOf(2, -1, -1, { action: 'EnableSuperSeeding' })).toMatchObject({ mode: 'custom', ratio: '2', action: 'EnableSuperSeeding' })
+    for (const mode of ['global', 'unlimited', 'custom'] as const) {
+      expect(shareLimitsOf({ ...form, mode, ratioOn: true, ratio: '3' })).toMatchObject({ action: 'RemoveWithContent', limitsMode: 'MatchAll' })
+    }
+    // Older servers send neither: "Default".
+    expect(shareFormOf(-2, -2, -2)).toMatchObject({ action: 'Default', limitsMode: 'Default' })
+  })
+
+  it("reads a torrent's action and mode, taking what it does not know as Default", () => {
+    expect(shareActionOf('Remove')).toBe('Remove')
+    expect(shareActionOf(undefined)).toBe('Default')
+    expect(shareActionOf('Explode')).toBe('Default')
+    expect(limitsModeOf('MatchAny')).toBe('MatchAny')
+    expect(limitsModeOf(null)).toBe('Default')
+    expect(limitsModeOf('Stop')).toBe('Default')
   })
 
   it('names the field that is out of range or not a number', () => {

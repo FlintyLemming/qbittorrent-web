@@ -15,6 +15,7 @@ import { Icon } from '~/ui/Icon'
 import { PathInput } from '~/ui/PathInput'
 import { TagPicker } from '~/ui/TagPicker'
 import {
+  addOutcome,
   autoSavePath,
   CONTENT_LAYOUTS,
   defaultForm,
@@ -27,6 +28,7 @@ import {
   type AddError,
   type AddForm,
   type AddMemory,
+  type AddOutcome,
   type ContentLayout,
   type StopCondition,
 } from './addForm'
@@ -39,6 +41,8 @@ import { pushRecentPath, recentPaths } from './recent'
 import { isTorrentFile, parseTorrentFile, readFileBytes, type TorrentMeta } from './torrentFile'
 
 const [memory, setMemory] = persisted<AddMemory>('actions.add', emptyMemory(), validMemory)
+
+export { addOutcomeMessage } from './addForm'
 
 export interface AddInput {
   urls?: string
@@ -98,16 +102,16 @@ function addErrorText(e: AddError): string {
 /**
  * The add-torrent dialog: links (magnet, http(s), info-hashes; one per line) and .torrent files (picked or dropped, read
  * here for name, size and file count), with every option of torrents/add. Defaults come from the server's preferences;
- * the category, download order and "more options" are remembered. Resolves to how many torrents were added (0 when
- * cancelled).
+ * the category, download order and "more options" are remembered. Resolves to what was added (how many, how many are
+ * still being fetched, how many the server refused), or null when cancelled.
  */
-export function addTorrentDialog(input: AddInput = {}): Promise<number> {
-  return openModal<number>((done) => {
+export function addTorrentDialog(input: AddInput = {}): Promise<AddOutcome | null> {
+  return openModal<AddOutcome | null>((done) => {
     let closed = false
-    const close = (n: number) => {
+    const close = (outcome: AddOutcome | null) => {
       if (closed) return
       closed = true
-      done(n)
+      done(outcome)
     }
 
     const ids = {
@@ -124,6 +128,7 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
       upLimit: createUniqueId(),
       share: createUniqueId(),
       more: createUniqueId(),
+      seedHint: createUniqueId(),
     }
 
     // ---- What to add ----
@@ -192,6 +197,8 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
     }
 
     // ---- Options ----
+    /** API 2.16 (qBittorrent 5.3) names "skip hash check" seed mode. */
+    const seedMode = apiAtLeast('2.16.0')
     const touched = new Set<keyof AddForm>()
     const [form, setForm] = createStore<AddForm>(defaultForm(qbPrefs(), memory(), sync.categories))
     const [more, setMore] = createSignal(memory().more)
@@ -238,7 +245,7 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
     ])
 
     // ---- Submit ----
-    let added = 0
+    let outcome: AddOutcome | null = null
     const { busy, error, setError, submit } = createSubmit(
       async () => {
         if (parsing()) return false
@@ -254,8 +261,8 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
         try {
           answer = await torrentsApi.add(built.options)
         } catch (e) {
-          // Servers that answer "nothing added" with an error status still say "Fails.": the same message as a 200 "Fails.".
-          if (!(e instanceof ApiError && e.message.trim() === 'Fails.')) throw e
+          // "Nothing added": a 200 "Fails." before Web API 2.14, a 409 since (with or without that text).
+          if (!(e instanceof ApiError && (e.status === 409 || e.message.trim() === 'Fails.'))) throw e
           answer = 'Fails.'
         }
         const res = parseAddResult(answer)
@@ -263,11 +270,11 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
           setError(t('actions.add_failed'))
           return false
         }
-        added = res.added ?? count()
+        outcome = addOutcome(res, count())
         setMemory({ category: form.category, sequential: form.sequential, firstLast: form.firstLast, more: more() })
         if (!form.autoTMM) pushRecentPath(form.savePath)
       },
-      () => close(added),
+      () => close(outcome),
     )
 
     // ---- Drag and drop: .torrent files and links, anywhere on the dialog ----
@@ -301,7 +308,7 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
         open
         width={620}
         title={t('actions.add_title')}
-        onClose={() => close(0)}
+        onClose={() => close(null)}
         onConfirm={() => void submit()}
         footer={
           <DialogFoot
@@ -309,7 +316,7 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
             busy={busy()}
             okText={count() > 1 ? t('actions.add_n', { n: count() }) : t('actions.add_ok')}
             okDisabled={count() === 0 || parsing()}
-            onCancel={() => close(0)}
+            onCancel={() => close(null)}
             onOk={() => void submit()}
           />
         }
@@ -542,7 +549,23 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
           <div class="ta-checks">
             <Checkbox label={t('actions.start_torrent')} checked={form.start} onChange={(v) => update('start', v)} />
             <Checkbox label={t('actions.top_of_queue')} checked={form.topOfQueue} onChange={(v) => update('topOfQueue', v)} />
-            <Checkbox label={t('actions.skip_check')} checked={form.skipChecking} onChange={(v) => update('skipChecking', v)} />
+            {/* qBittorrent 5.3 (API 2.16) calls it seed mode: files taken as complete, pieces checked when first asked for. */}
+            <Show
+              when={seedMode}
+              fallback={<Checkbox label={t('actions.skip_check')} checked={form.skipChecking} onChange={(v) => update('skipChecking', v)} />}
+            >
+              <span class="ta-check-hint" title={t('actions.seed_mode_hint')}>
+                <Checkbox
+                  label={t('actions.seed_mode')}
+                  aria-describedby={ids.seedHint}
+                  checked={form.skipChecking}
+                  onChange={(v) => update('skipChecking', v)}
+                />
+                <span id={ids.seedHint} class="ta-sr">
+                  {t('actions.seed_mode_hint')}
+                </span>
+              </span>
+            </Show>
             <Checkbox label={t('actions.sequential')} checked={form.sequential} onChange={(v) => update('sequential', v)} />
             <Checkbox label={t('actions.first_last')} checked={form.firstLast} onChange={(v) => update('firstLast', v)} />
           </div>
@@ -572,6 +595,8 @@ export function addTorrentDialog(input: AddInput = {}): Promise<number> {
                 <ShareLimitsFields
                   form={form.share}
                   inactive={apiAtLeast('2.9.2')}
+                  showAction={apiAtLeast('2.12.0')}
+                  showLimitsMode={apiAtLeast('2.15.3')}
                   invalid={shareError(bad())}
                   onChange={(patch) => update('share', { ...form.share, ...patch })}
                 />

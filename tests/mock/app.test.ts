@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { API_5_0 } from '../../mock/version'
 import { startMock, T0, type Harness } from './harness'
 
 let h: Harness
@@ -11,6 +12,10 @@ afterEach(() => h.close())
 
 describe('app/*', () => {
   it('reports build info and a complete preference set', async () => {
+    // qBittorrent 5.0's build.
+    await h.close()
+    h = await startMock({ api: API_5_0 })
+    await h.login()
     expect((await h.get('app/buildInfo')).json()).toMatchObject({ libtorrent: '2.0.10.0', bitness: 64, platform: 'linux' })
     const prefs = (await h.get('app/preferences')).json<Record<string, unknown>>()
     expect(Object.keys(prefs).length).toBeGreaterThan(190)

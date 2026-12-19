@@ -54,6 +54,7 @@ export const zhCommon = {
   'app.page_failed_hint': '可能是网络中断或 WebUI 已更新，请刷新后重试。',
   'app.reload': '刷新页面',
   'app.load_failed': '无法连接到 qBittorrent',
+  'app.title_paused': '[已暂停]',
   'app.shutdown_title': 'qBittorrent 已关闭',
   'app.shutdown_hint': '服务已停止，需要在服务器上重新启动 qBittorrent 后才能继续使用。',
   'nav.torrents': '种子',

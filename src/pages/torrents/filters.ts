@@ -9,10 +9,36 @@ export interface Filters {
   status: StatusFilter
   category: string | null
   tag: string | null
-  /** A tracker host ("tracker.example.org"). */
+  /** A tracker host ("tracker.example.org") or one of the TRACKER_STATUSES entries ("#error"). */
   tracker: string | null
   text: string
 }
+
+/**
+ * The tracker section's trouble entries (Web API 2.11.7+, qBittorrent 5.2+), in the official WebUI's order: 跟踪器错误
+ * (a tracker answered with an error), 其他错误 (one could not be reached or did not work), 警告 (a working one sent a
+ * message). Each goes by its maindata flag. Their filter values start with '#', which no host has.
+ */
+export const TRACKER_STATUSES = ['#error', '#other', '#warning'] as const
+export type TrackerStatus = (typeof TRACKER_STATUSES)[number]
+
+type TrackerFlag = 'has_tracker_error' | 'has_other_announce_error' | 'has_tracker_warning'
+
+export const TRACKER_STATUS_FLAG: Record<TrackerStatus, TrackerFlag> = {
+  '#error': 'has_tracker_error',
+  '#other': 'has_other_announce_error',
+  '#warning': 'has_tracker_warning',
+}
+
+export const isTrackerStatus = (v: string | null | undefined): v is TrackerStatus =>
+  !!v && (TRACKER_STATUSES as readonly string[]).includes(v)
+
+/**
+ * Whether the server flags tracker trouble per torrent (Web API 2.11.7+): by version, or by a torrent carrying the flag
+ * (a server that reports an older version but sends it all the same).
+ */
+export const hasTrackerStatuses = (apiOk: boolean, sample: Partial<Pick<Torrent, TrackerFlag>> | undefined): boolean =>
+  apiOk || (sample !== undefined && sample.has_tracker_error !== undefined)
 
 export const DEFAULT_FILTERS: Filters = { status: 'all', category: null, tag: null, tracker: null, text: '' }
 
@@ -36,7 +62,10 @@ export const isFiltered = (f: Filters): boolean =>
   f.status !== 'all' || f.category !== null || f.tag !== null || f.tracker !== null || f.text.trim() !== ''
 
 /** The fields filtering and counting read. */
-export type FilterFields = Pick<Torrent, 'hash' | 'name' | 'state' | 'dlspeed' | 'upspeed' | 'category' | 'tags' | 'tracker' | 'trackers_count'>
+export type FilterFields = Pick<
+  Torrent,
+  'hash' | 'name' | 'state' | 'dlspeed' | 'upspeed' | 'category' | 'tags' | 'tracker' | 'trackers_count' | TrackerFlag
+>
 
 /**
  * Tracker host → hashes of the torrents announcing there, and every hash that has a tracker at all. qBittorrent's own
@@ -108,7 +137,9 @@ const lower = (t: FilterFields) => t.name.toLowerCase()
 export function makePredicate(f: Filters, ctx: FilterContext): (t: FilterFields) => boolean {
   const text = textMatcher(f.text)
   const nameOf = ctx.lowerName ?? lower
-  const trackerSet = f.tracker ? (ctx.trackers.hosts.get(f.tracker) ?? new Set<string>()) : null
+  // A trouble entry goes by the torrent's flag (missing or null before qBittorrent first announced it: no trouble).
+  const flag = isTrackerStatus(f.tracker) ? TRACKER_STATUS_FLAG[f.tracker] : null
+  const trackerSet = f.tracker && !flag ? (ctx.trackers.hosts.get(f.tracker) ?? new Set<string>()) : null
   return (t) => {
     if (f.status !== 'all' && !matchesStatus(t, f.status)) return false
     if (f.category !== null) {
@@ -119,7 +150,7 @@ export function makePredicate(f: Filters, ctx: FilterContext): (t: FilterFields)
       if (f.tag === '' ? tags.length > 0 : !tags.includes(f.tag)) return false
     }
     if (f.tracker !== null) {
-      if (trackerSet ? !trackerSet.has(t.hash) : ctx.trackers.tracked.has(t.hash)) return false
+      if (flag ? !t[flag] : trackerSet ? !trackerSet.has(t.hash) : ctx.trackers.tracked.has(t.hash)) return false
     }
     return !text || text(nameOf(t))
   }
@@ -141,6 +172,8 @@ export interface SideCounts {
   untagged: number
   tags: Map<string, number>
   trackerless: number
+  /** Torrents flagged with each kind of tracker trouble (all 0 on servers that send no flags). */
+  trackerStatus: Record<TrackerStatus, number>
   trackers: Map<string, number>
 }
 
@@ -150,10 +183,14 @@ export function sideCounts(list: readonly FilterFields[], ctx: Pick<FilterContex
   const status = Object.fromEntries(STATUS_FILTERS.map((f) => [f, 0])) as Record<StatusFilter, number>
   const categories = new Map<string, number>()
   const tags = new Map<string, number>()
+  const trackerStatus: Record<TrackerStatus, number> = { '#error': 0, '#other': 0, '#warning': 0 }
   let uncategorized = 0
   let untagged = 0
   for (const t of list) {
     for (const f of STATUS_FILTERS) if (matchesStatus(t, f)) status[f]++
+    if (t.has_tracker_error) trackerStatus['#error']++
+    if (t.has_other_announce_error) trackerStatus['#other']++
+    if (t.has_tracker_warning) trackerStatus['#warning']++
     if (!t.category) uncategorized++
     else if (ctx.subcategories) for (const c of categoryChain(t.category)) bump(categories, c)
     else bump(categories, t.category)
@@ -165,7 +202,7 @@ export function sideCounts(list: readonly FilterFields[], ctx: Pick<FilterContex
   for (const [host, set] of ctx.trackers.hosts) trackers.set(host, set.size)
   let trackerless = 0
   for (const t of list) if (!ctx.trackers.tracked.has(t.hash)) trackerless++
-  return { total: list.length, status, uncategorized, categories, untagged, tags, trackerless, trackers }
+  return { total: list.length, status, uncategorized, categories, untagged, tags, trackerless, trackerStatus, trackers }
 }
 
 /** One line of the category list: with subcategories on, parents that are no category of their own still show. */

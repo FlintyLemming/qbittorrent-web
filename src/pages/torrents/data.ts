@@ -1,10 +1,13 @@
 import { createEffect, createMemo, untrack } from 'solid-js'
 import { unwrap } from 'solid-js/store'
 import type { Torrent } from '~/api/types'
-import { sync, torrentList } from '~/state/sync'
+import { apiAtLeast } from '~/api/version'
+import { subcategoriesOn, sync, torrentList } from '~/state/sync'
 import {
   categoryRows,
   filterTorrents,
+  hasTrackerStatuses,
+  isTrackerStatus,
   sideCounts,
   trackerIndexFromMap,
   trackerIndexFromTorrents,
@@ -26,7 +29,10 @@ export function createTorrentData() {
     torrentList()
   }
   const rawList = (): Torrent[] => Object.values(unwrap(sync.torrents))
-  const subcategories = () => !!sync.server.use_subcategories
+  /** Categories nest: a server setting before Web API 2.15, always on since (maindata no longer says). */
+  const subcategories = () => subcategoriesOn()
+  /** 跟踪器错误 / 其他错误 / 警告 in the tracker list: qBittorrent 5.2+ (Web API 2.11.7) flags each torrent's tracker trouble. */
+  const trackerStatuses = createMemo(() => hasTrackerStatuses(apiAtLeast('2.11.7'), torrentList()[0]))
 
   /** Name order and lower-cased names: tracked on the names themselves, which rarely change. */
   const names = createMemo(() => {
@@ -74,21 +80,30 @@ export function createTorrentData() {
     const hosts = [...trackers().hosts.keys()].sort(compareText)
     // A tracker that went quiet stays listed while it is the filter, so it can be seen and switched off.
     const cur = filters().tracker
-    if (cur && !hosts.includes(cur)) hosts.push(cur)
+    if (cur && !isTrackerStatus(cur) && !hosts.includes(cur)) hosts.push(cur)
     return hosts
   })
 
-  // A category or tag that was removed is no filter any more.
+  // A category or tag that was removed is no filter any more, nor a tracker trouble entry the server cannot fill (one
+  // kept from a newer qBittorrent).
   createEffect(() => {
     if (!sync.ready) return
     const f = filters()
     const cat = f.category
-    // A parent shown only for its subcategories is gone too once subcategories are turned off.
+    // A parent shown only for its subcategories is gone too when they are off (a setting before Web API 2.15).
     const sub = subcategories()
     const catGone = !!cat && !categoryNames().some((n) => n === cat || (sub && n.startsWith(cat + '/')))
     const tagGone = !!f.tag && !sync.tags.includes(f.tag)
-    if (catGone || tagGone) setFilters({ ...f, ...(catGone ? { category: null } : {}), ...(tagGone ? { tag: null } : {}) })
+    const trackerGone = isTrackerStatus(f.tracker) && !trackerStatuses()
+    if (catGone || tagGone || trackerGone) {
+      setFilters({
+        ...f,
+        ...(catGone ? { category: null } : {}),
+        ...(tagGone ? { tag: null } : {}),
+        ...(trackerGone ? { tracker: null } : {}),
+      })
+    }
   })
 
-  return { rawList, subcategories, ctx, order, counts, categoryNames, categories, tags, trackerHosts }
+  return { rawList, subcategories, trackerStatuses, ctx, order, counts, categoryNames, categories, tags, trackerHosts }
 }

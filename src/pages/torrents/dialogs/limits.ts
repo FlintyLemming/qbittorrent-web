@@ -2,6 +2,7 @@
  * Speed and share limits as the dialogs edit them. The API speaks bytes/s (0 or less = unlimited); fields show whole KiB/s,
  * as qBittorrent's own WebUI does. Share limits use -2 for "the global limit" and -1 for "no limit".
  */
+import type { ShareLimitAction, ShareLimitsMode } from '~/api/types'
 
 export const USE_GLOBAL = -2
 export const NO_LIMIT = -1
@@ -37,6 +38,18 @@ export function commonValue<T>(values: readonly T[]): T | undefined {
 
 export type ShareMode = 'global' | 'unlimited' | 'custom'
 
+/** What happens when a limit is reached (API 2.12+), in qBittorrent's order. */
+export const SHARE_ACTIONS: readonly ShareLimitAction[] = ['Default', 'Stop', 'Remove', 'RemoveWithContent', 'EnableSuperSeeding']
+/** Whether any limit or all of them must be reached (API 2.15.3+). */
+export const SHARE_LIMITS_MODES: readonly ShareLimitsMode[] = ['Default', 'MatchAny', 'MatchAll']
+
+/** A torrent's `share_limit_action` as the dialogs take it: 'Default' when absent (older servers) or unknown. */
+export const shareActionOf = (v: unknown): ShareLimitAction =>
+  SHARE_ACTIONS.includes(v as ShareLimitAction) ? (v as ShareLimitAction) : 'Default'
+/** A torrent's `share_limits_mode`, 'Default' when absent or unknown. */
+export const limitsModeOf = (v: unknown): ShareLimitsMode =>
+  SHARE_LIMITS_MODES.includes(v as ShareLimitsMode) ? (v as ShareLimitsMode) : 'Default'
+
 export interface ShareForm {
   mode: ShareMode
   ratioOn: boolean
@@ -47,12 +60,19 @@ export interface ShareForm {
   inactiveOn: boolean
   /** minutes */
   inactive: string
+  /** API 2.12+; independent of `mode`, as in qBittorrent's own share-limit editor. */
+  action: ShareLimitAction
+  /** API 2.15.3+. */
+  limitsMode: ShareLimitsMode
 }
 
 export interface ShareLimits {
   ratioLimit: number
   seedingTimeLimit: number
   inactiveSeedingTimeLimit: number
+  /** As the form holds it, also with "no limit" (the dialogs disable the choice there but keep what it held). */
+  action: ShareLimitAction
+  limitsMode: ShareLimitsMode
 }
 
 export const defaultShareForm = (): ShareForm => ({
@@ -63,15 +83,26 @@ export const defaultShareForm = (): ShareForm => ({
   seed: '1440',
   inactiveOn: false,
   inactive: '1440',
+  action: 'Default',
+  limitsMode: 'Default',
 })
 
-/** A torrent's limits (ratio_limit, seeding_time_limit, inactive_seeding_time_limit) → the dialog's form, as qBittorrent's dialog reads them. */
-export function shareFormOf(ratio: number, seed: number, inactive: number = USE_GLOBAL): ShareForm {
-  const f = defaultShareForm()
+/**
+ * A torrent's limits (ratio_limit, seeding_time_limit, inactive_seeding_time_limit, and on newer servers
+ * share_limit_action / share_limits_mode) → the dialog's form, as qBittorrent's dialog reads them.
+ */
+export function shareFormOf(
+  ratio: number,
+  seed: number,
+  inactive: number = USE_GLOBAL,
+  extra: { action?: ShareLimitAction; limitsMode?: ShareLimitsMode } = {},
+): ShareForm {
+  const f = { ...defaultShareForm(), action: extra.action ?? 'Default', limitsMode: extra.limitsMode ?? 'Default' }
   if (ratio === USE_GLOBAL && seed === USE_GLOBAL && inactive === USE_GLOBAL) return f
   if (ratio === NO_LIMIT && seed === NO_LIMIT && inactive === NO_LIMIT) return { ...f, mode: 'unlimited' }
   const num = (v: number, digits: number) => String(Number(v.toFixed(digits)))
   return {
+    ...f,
     mode: 'custom',
     ratioOn: ratio >= 0,
     ratio: ratio >= 0 ? num(ratio, 2) : f.ratio,
@@ -84,17 +115,22 @@ export function shareFormOf(ratio: number, seed: number, inactive: number = USE_
 
 export type ShareError = 'ratio' | 'seed' | 'inactive'
 
-/** The form → API values; in custom mode an unticked limit is "no limit". Names the field that is not a valid number. */
+/**
+ * The form → API values; in custom mode an unticked limit is "no limit". Names the field that is not a valid number. The
+ * action and mode go along as the form holds them (also with "no limit", where nothing can reach them), so that setting
+ * only the limits never resets what the torrent does when one is reached.
+ */
 export function shareLimitsOf(f: ShareForm): ShareLimits | { error: ShareError } {
-  if (f.mode === 'global') return { ratioLimit: USE_GLOBAL, seedingTimeLimit: USE_GLOBAL, inactiveSeedingTimeLimit: USE_GLOBAL }
-  if (f.mode === 'unlimited') return { ratioLimit: NO_LIMIT, seedingTimeLimit: NO_LIMIT, inactiveSeedingTimeLimit: NO_LIMIT }
+  const after = { action: f.action, limitsMode: f.limitsMode }
+  if (f.mode === 'global') return { ratioLimit: USE_GLOBAL, seedingTimeLimit: USE_GLOBAL, inactiveSeedingTimeLimit: USE_GLOBAL, ...after }
+  if (f.mode === 'unlimited') return { ratioLimit: NO_LIMIT, seedingTimeLimit: NO_LIMIT, inactiveSeedingTimeLimit: NO_LIMIT, ...after }
   const ratio = f.ratioOn ? parseBounded(f.ratio, MAX_RATIO_LIMIT, false) : NO_LIMIT
   if (ratio === null) return { error: 'ratio' }
   const seed = f.seedOn ? parseBounded(f.seed, MAX_MINUTES, true) : NO_LIMIT
   if (seed === null) return { error: 'seed' }
   const inactive = f.inactiveOn ? parseBounded(f.inactive, MAX_MINUTES, true) : NO_LIMIT
   if (inactive === null) return { error: 'inactive' }
-  return { ratioLimit: ratio, seedingTimeLimit: seed, inactiveSeedingTimeLimit: inactive }
+  return { ratioLimit: ratio, seedingTimeLimit: seed, inactiveSeedingTimeLimit: inactive, ...after }
 }
 
 function parseBounded(text: string, max: number, integer: boolean): number | null {

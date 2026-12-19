@@ -1,6 +1,10 @@
 import type { Cond, Opt, Section } from '../model'
 
-/** What happens when a seeding limit is reached (ShareLimitAction). 4.x's "pause" is 5.0's "stop": 停止 in both. */
+/**
+ * What happens when a seeding limit is reached: max_ratio_act is ShareLimitAction as a number on every version (4.6 to
+ * 5.3: 0 stop, 1 remove, 2 super seeding, 3 remove with files), listed in the order of qBittorrent's own select. 4.x's
+ * "pause" is 5.0's "stop": 停止 in both.
+ */
 const SHARE_ACTIONS: readonly Opt[] = [
   { value: '0', label: 'o.share.stop' },
   { value: '1', label: 'o.share.remove' },
@@ -64,6 +68,9 @@ export const bittorrent: readonly Section[] = [
     ],
   },
   {
+    // A limit turned on sends its value with its flag: qBittorrent up to 5.1 reads the value only beside a true flag
+    // (and takes 0 without it), 5.2+ reads the flag only when it is false and otherwise sets the value. Turned off, the
+    // flag goes alone. See toApi's 'limit' case.
     id: 'seeding',
     fields: [
       { id: 'max_ratio', kind: 'limit', enableKey: 'max_ratio_enabled', float: true, min: 0, max: 9998, offText: '1' },
@@ -76,6 +83,16 @@ export const bittorrent: readonly Section[] = [
         min: 0,
         max: 525600,
         offText: '1440',
+      },
+      // 5.3+: whether one limit reached is enough or all must be (ShareLimitsMode's names).
+      {
+        id: 'share_limits_mode',
+        kind: 'select',
+        options: [
+          { value: 'MatchAny', label: 'o.share_mode.MatchAny' },
+          { value: 'MatchAll', label: 'o.share_mode.MatchAll' },
+        ],
+        dependsOn: anyLimit,
       },
       { id: 'max_ratio_act', kind: 'select', options: SHARE_ACTIONS, dependsOn: anyLimit },
     ],

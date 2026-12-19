@@ -3,7 +3,7 @@ import { isAbsolute } from './fs'
 import { badRequest, json, notFound, ok, text } from './http'
 import { mergePreferences, prefBool, prefStr } from './prefs'
 import { action, reader, type Routes } from './route'
-import { API_5_1 } from './version'
+import { API_5_1, API_SEED_MODE, atLeast } from './version'
 import { autoDownload } from './rss'
 import type { World } from './state'
 
@@ -41,15 +41,11 @@ export const appRoutes: Routes = {
   'app/version': reader((c) => text(c.w.profile.app)),
   'app/webapiVersion': reader((c) => text(c.w.profile.api)),
   'app/buildInfo': reader((c) =>
-    json({
-      bitness: 64,
-      boost: '1.86.0',
-      libtorrent: '2.0.10.0',
-      openssl: '3.4.0',
-      platform: 'linux',
-      qt: c.w.profile.legacy ? '6.6.3' : '6.7.3',
-      zlib: '1.3.1',
-    }),
+    json(
+      atLeast(c.w.profile, API_SEED_MODE)
+        ? { bitness: 64, boost: '1.89.0', libtorrent: '2.0.11.0', openssl: '3.5.4', platform: 'linux', qt: '6.10.1', zlib: '1.3.1' }
+        : { bitness: 64, boost: '1.86.0', libtorrent: '2.0.10.0', openssl: '3.4.0', platform: 'linux', qt: c.w.profile.legacy ? '6.6.3' : '6.7.3', zlib: '1.3.1' },
+    ),
   ),
   'app/shutdown': action((c) => {
     // The "server" goes away for a while, then comes back with no sessions (as after a restart).
@@ -66,9 +62,10 @@ export const appRoutes: Routes = {
       throw badRequest('Invalid JSON')
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw badRequest('Invalid JSON')
-    const { changed, password } = mergePreferences(c.w.prefs, parsed as Record<string, unknown>)
+    const { changed, password, error } = mergePreferences(c.w.prefs, parsed as Record<string, unknown>, c.w.profile.api)
     if (password !== undefined) c.w.password = password
     applyPreferenceEffects(c.w, changed, c.now)
+    if (error) throw badRequest(error)
     return ok()
   }),
   'app/defaultSavePath': reader((c) => text(c.w.defaultSavePath())),

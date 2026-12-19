@@ -1,6 +1,6 @@
 # qbittorrent-web 设计说明
 
-A WebUI for qBittorrent (Web API v2, qBittorrent 4.6 – 5.x) with the look and feel of
+A WebUI for qBittorrent (Web API v2, qBittorrent 4.6 – 5.3: Web API 2.9 – 2.16) with the look and feel of
 [openlist-web](../../openlist-web) — same author, same stack, same design tokens. This document is the contract every
 part of the app is built against. Read it whole before writing code.
 
@@ -202,15 +202,20 @@ Model: openlist-web manage settings (`pages/manage/settings/*`, ManageSide, scre
 
 ### 5.8 mock — `mock/server.ts`
 In-process Connect middleware (`createMockHandler()`), Node-only TypeScript, used by `pnpm dev:mock`. Emulates
-qBittorrent 5.0 / Web API 2.11.x by default (`QBT_MOCK_API=2.8.19` emulates 4.x: pause/resume, paused* states, no
-tracker map). SID cookie auth (admin / adminadmin; 403 without it; 5 wrong tries → banned). `sync/maindata` with true
+qBittorrent 5.3 / Web API 2.16.2 by default (`QBT_MOCK_API=2.15.1` → 5.2, `2.11.2` → 5.0, `2.9.3` → 4.6: pause/resume,
+paused* states, no tracker map). Cookie auth (admin / adminadmin; `QBT_SID_<port>` from 2.14, SID before; 403
+without it; 5 wrong tries → banned). `sync/maindata` with true
 rid-based diffs. ~30 realistic torrents (Linux ISOs, open datasets, public-domain films/music, Creative Commons media
 — nothing infringing) in every state, categories (some nested), tags, several trackers, multi-file trees, web seeds,
 peers; speeds and progress evolve over time; every action endpoint changes the state; preferences = a complete
-5.0 default set (~200 keys) with setPreferences; logs grow; RSS feeds/articles/rules; search plugins and fake results;
+default set of the emulated version with setPreferences; logs grow; RSS feeds/articles/rules; search plugins and fake results;
 directory listing for path completion.
 
 ## 6. Conventions
+
+- Version differences: branch on `apiAtLeast('x.y.z')` (src/api/version.ts) or send parameters older servers ignore.
+  Ground truth is qBittorrent's `WebAPI_Changelog.md` and controllers at the matching release tag. Releases ↔ API:
+  4.6 = 2.9.3, 5.0 = 2.11.2, 5.1 = 2.11.4, 5.2 = 2.15.1, 5.3 = 2.16.2.
 
 - Side panels default to 210px. Sub-views of a page use the shared `Tabs` strip at the top (with icons).
 - Strings: use `common.*` keys for words every part shares (取消, 关闭, 清除, 全选, 新名称, 复制失败, 处理中…); torrents

@@ -9,7 +9,7 @@ const m = vi.hoisted(() => {
   ]
   return {
     api: Object.fromEntries(names.map((n) => [n, vi.fn(async () => 'Ok.')])) as Record<string, Mock>,
-    state: { torrents: {} as Record<string, Torrent>, server: { queueing: false, use_alt_speed_limits: false } },
+    state: { torrents: {} as Record<string, Torrent>, server: { queueing: false, use_alt_speed_limits: false, use_subcategories: false } },
     syncNow: vi.fn(async () => {}),
     copyText: vi.fn(async (_s: string) => true),
     toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -22,6 +22,7 @@ const m = vi.hoisted(() => {
 vi.mock('~/api/torrents', () => m.api)
 vi.mock('~/state/sync', () => ({
   sync: m.state,
+  subcategoriesOn: () => !!m.state.server.use_subcategories,
   syncNow: m.syncNow,
   torrentByHash: (h: string) => m.state.torrents[h],
   tagList: () => [],

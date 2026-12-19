@@ -70,7 +70,7 @@ describe('simulation', () => {
     expect(sintel.state).toBe('stoppedUP')
     expect(sintel.max_ratio).toBe(2)
     const log = (await h.get('log/main')).json<{ message: string }[]>()
-    expect(log.some((e) => /share limit.*Sintel/.test(e.message))).toBe(true)
+    expect(log.some((e) => /reached the share (ratio )?limit.*Sintel/.test(e.message))).toBe(true)
   })
 
   it('catches up a long gap quickly and keeps every number finite', async () => {

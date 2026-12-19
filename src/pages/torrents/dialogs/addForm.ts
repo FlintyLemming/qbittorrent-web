@@ -1,5 +1,6 @@
 import type { AddOptions } from '~/api/torrents'
 import type { Category, Preferences } from '~/api/types'
+import { t } from '~/i18n'
 import { defaultShareForm, parseKiBField, shareLimitsOf, type ShareError, type ShareForm } from './limits'
 import { categorySavePath } from '~/lib/paths'
 
@@ -147,26 +148,68 @@ export function toAddOptions(form: AddForm, what: { urls: readonly string[]; fil
     o.seedingTimeLimit = share.seedingTimeLimit
     o.inactiveSeedingTimeLimit = share.inactiveSeedingTimeLimit
   }
+  // The action and mode (shown on API 2.12+ / 2.15.3+ only, else left at "Default") apply to whichever limits are in
+  // force, global ones included; with no limit at all nothing can reach them.
+  if (form.share.mode !== 'unlimited') {
+    if (share.action !== 'Default') o.shareLimitAction = share.action
+    if (share.limitsMode !== 'Default') o.shareLimitsMode = share.limitsMode
+  }
   return { options: o }
 }
 
+/** torrents/add's answer, read. The counts come from Web API 2.14+ only. */
+export interface AddResult {
+  /** Anything added or on its way. */
+  ok: boolean
+  added?: number
+  /** Not added: already in the list, or not a torrent. */
+  failed?: number
+  /** Links whose .torrent the server is still fetching (answered 202): added once it has them. */
+  pending?: number
+}
+
 /**
- * torrents/add's answer: "Ok." when anything was added, "Fails." when nothing was (duplicates, bad links). Newer servers
- * answer JSON counts instead; nothing added and nothing pending is a failure there too.
+ * torrents/add's answer: "Ok." when anything was added, "Fails." when nothing was (duplicates, bad links). Since Web API
+ * 2.14 the server answers JSON counts instead (409 when nothing was added, 202 while some are pending); nothing added and
+ * nothing pending is a failure there too.
  */
-export function parseAddResult(text: string): { ok: boolean; added?: number } {
+export function parseAddResult(text: string): AddResult {
   const s = text.trim()
   if (s === 'Fails.') return { ok: false }
   if (s.startsWith('{')) {
     try {
       const j = JSON.parse(s) as Record<string, unknown>
-      const num = (k: string) => (typeof j[k] === 'number' ? (j[k] as number) : 0)
-      const added = num('success_count')
-      const pending = num('pending_count')
-      if ('success_count' in j || 'failure_count' in j) return { ok: added + pending > 0, added: added + pending }
+      const num = (k: string) => (typeof j[k] === 'number' && (j[k] as number) > 0 ? Math.floor(j[k] as number) : 0)
+      if ('success_count' in j || 'failure_count' in j || 'pending_count' in j) {
+        const added = num('success_count')
+        const pending = num('pending_count')
+        return { ok: added + pending > 0, added, failed: num('failure_count'), pending }
+      }
     } catch {
       // not JSON after all: an old server's text
     }
   }
   return { ok: true }
+}
+
+/** What an add did, for the message after it. */
+export interface AddOutcome {
+  added: number
+  failed: number
+  pending: number
+}
+
+/** The outcome of a successful add of `sent` torrents; servers before 2.14 say only "Ok.", taken as all of them added. */
+export const addOutcome = (res: AddResult, sent: number): AddOutcome =>
+  res.added === undefined ? { added: sent, failed: 0, pending: 0 } : { added: res.added, failed: res.failed ?? 0, pending: res.pending ?? 0 }
+
+/**
+ * The message after an add: how many were added, how many the server is still fetching (they appear later), and how
+ * many it refused. A plain success when all went in; information when some did not (yet).
+ */
+export function addOutcomeMessage(o: AddOutcome): { text: string; tone: 'success' | 'info' } {
+  let text = o.added > 0 ? t('actions.added', { n: o.added }) : t('actions.add_pending', { n: o.pending })
+  if (o.added > 0 && o.pending > 0) text += t('actions.add_and_pending', { n: o.pending })
+  if (o.failed > 0) text += t('actions.add_and_failed', { n: o.failed })
+  return { text, tone: o.failed > 0 || o.pending > 0 ? 'info' : 'success' }
 }

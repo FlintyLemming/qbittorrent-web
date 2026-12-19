@@ -1,17 +1,23 @@
 import type { Peer, PeersData } from '~/api/types'
 import type { SortState } from '~/ui/DataTable'
 
-/** The peers of one torrent as built up from sync/torrentPeers answers, keyed as the server keys them ("ip:port"). */
+/** A peer as sync/torrentPeers sends it; Web API 2.16 added `contribution` (0–1, the share of its progress we sent). */
+export type PeerRow = Peer & { contribution?: number }
+
+/**
+ * The peers of one torrent as built up from sync/torrentPeers answers, keyed as the server keys them: "ip:port", or an
+ * I2P peer's destination ("….b32.i2p", Web API 2.13+), which has no IP, port or country.
+ */
 export interface PeerState {
   rid: number
-  peers: Record<string, Peer>
+  peers: Record<string, PeerRow>
   /** The server resolves countries (its "resolve peer countries" option). */
   showFlags: boolean
 }
 
 export const emptyPeers = (): PeerState => ({ rid: 0, peers: {}, showFlags: false })
 
-const BLANK: Peer = {
+const BLANK: PeerRow = {
   client: '',
   connection: '',
   dl_speed: 0,
@@ -33,7 +39,7 @@ const BLANK: Peer = {
  */
 export function mergePeers(s: PeerState, d: PeersData): PeerState {
   const base = d.full_update ? {} : s.peers
-  const peers: Record<string, Peer> = { ...base }
+  const peers: Record<string, PeerRow> = { ...base }
   for (const [key, patch] of Object.entries(d.peers ?? {})) {
     const cur = base[key]
     peers[key] = cur ? { ...cur, ...patch } : { ...BLANK, ...patch }
@@ -50,6 +56,26 @@ export function flagEmoji(code: string | undefined): string {
 
 /** "1.2.3.4:6881", "[2001:db8::1]:6881": what transfer/banPeers and the clipboard take. */
 export const peerAddress = (ip: string, port: number): string => (ip.includes(':') ? `[${ip}]:${port}` : `${ip}:${port}`)
+
+/** An I2P peer (Web API 2.13+): reached through its destination, with no IP address (so it cannot be banned). */
+export const isI2P = (p: Pick<Peer, 'i2p_dest'> | undefined): boolean => !!p?.i2p_dest
+
+/** What copying a peer gives: "ip:port", an I2P peer's destination, else the server's key for it. */
+export function peerText(p: Pick<Peer, 'ip' | 'port' | 'i2p_dest'> | undefined, key: string): string {
+  if (p?.i2p_dest) return p.i2p_dest
+  return p?.ip ? peerAddress(p.ip, p.port) : key
+}
+
+/**
+ * An I2P destination short enough for a cell: "ukeu3k5o…dnkdq.b32.i2p" (the full one goes in the tooltip); short ones
+ * are left as they are.
+ */
+export function shortI2P(dest: string): string {
+  const m = /^(.+)(\.b32\.i2p)$/i.exec(dest)
+  const [body, tail] = m ? [m[1]!, m[2]!] : [dest, '']
+  if (body.length <= 16) return dest
+  return `${body.slice(0, 8)}…${body.slice(-5)}${tail}`
+}
 
 const isIPv4 = (s: string): boolean => {
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s)
@@ -115,6 +141,9 @@ export function ipSortKey(ip: string): string {
   return '6:' + ip.toLowerCase()
 }
 
+/** How a peer sorts by address: IPv4, then IPv6, then I2P destinations. */
+const addrKey = (p: PeerRow): string => (p.i2p_dest ? 'i:' + p.i2p_dest.toLowerCase() : ipSortKey(p.ip))
+
 export type PeerCol =
   | 'country'
   | 'ip'
@@ -128,6 +157,7 @@ export type PeerCol =
   | 'downloaded'
   | 'uploaded'
   | 'relevance'
+  | 'contribution'
   | 'files'
 
 export const PEER_COLS: readonly PeerCol[] = [
@@ -143,14 +173,15 @@ export const PEER_COLS: readonly PeerCol[] = [
   'downloaded',
   'uploaded',
   'relevance',
+  'contribution',
   'files',
 ]
 
-const peerValue = (p: Peer, col: PeerCol): number | string => {
+const peerValue = (p: PeerRow, col: PeerCol): number | string => {
   switch (col) {
     case 'country': return p.country || p.country_code || ''
-    case 'ip': return ipSortKey(p.ip)
-    case 'port': return p.port
+    case 'ip': return addrKey(p)
+    case 'port': return p.i2p_dest ? -1 : p.port
     case 'connection': return p.connection
     case 'flags': return p.flags
     case 'client': return p.client
@@ -160,18 +191,19 @@ const peerValue = (p: Peer, col: PeerCol): number | string => {
     case 'downloaded': return p.downloaded
     case 'uploaded': return p.uploaded
     case 'relevance': return p.relevance
+    case 'contribution': return p.contribution ?? -1
     case 'files': return p.files
   }
 }
 
 /** Keys of `peers` in display order; ties (and an unknown column) fall back to the address. */
-export function sortPeers(peers: Record<string, Peer>, sort: SortState | undefined): string[] {
+export function sortPeers(peers: Record<string, PeerRow>, sort: SortState | undefined): string[] {
   const col = sort && (PEER_COLS as readonly string[]).includes(sort.col) ? (sort.col as PeerCol) : 'ip'
   const dir = sort?.desc ? -1 : 1
   const byAddr = (a: string, b: string) => {
     const pa = peers[a]!
     const pb = peers[b]!
-    return ipSortKey(pa.ip).localeCompare(ipSortKey(pb.ip)) || pa.port - pb.port || a.localeCompare(b)
+    return addrKey(pa).localeCompare(addrKey(pb)) || (pa.port ?? 0) - (pb.port ?? 0) || a.localeCompare(b)
   }
   return Object.keys(peers).sort((a, b) => {
     const va = peerValue(peers[a]!, col)

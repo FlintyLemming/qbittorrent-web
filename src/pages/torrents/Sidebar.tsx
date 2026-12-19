@@ -2,7 +2,7 @@ import { createMemo, For, Show, type JSX } from 'solid-js'
 import { t, type DictKey } from '~/i18n'
 import { STATUS_FILTERS, type StatusFilter } from '~/lib/torrent'
 import { Icon, type IconName } from '~/ui/Icon'
-import type { CategoryRow, Filters, SideCounts } from './filters'
+import { TRACKER_STATUSES, type CategoryRow, type Filters, type SideCounts, type TrackerStatus } from './filters'
 import type { SideEntry } from './sideMenu'
 
 const STATUS_ICONS: Record<StatusFilter, IconName> = {
@@ -22,6 +22,15 @@ const STATUS_ICONS: Record<StatusFilter, IconName> = {
   errored: 'warning',
 }
 
+type EntryTone = 'danger' | 'warn'
+
+/** The tracker trouble entries: the official WebUI's red error marks and amber warning mark (tinted while any count). */
+const TRACKER_STATUS_VIEW: Record<TrackerStatus, { icon: IconName; label: DictKey; hint: DictKey; tone: EntryTone }> = {
+  '#error': { icon: 'x-circle', label: 'torrents.tracker_error', hint: 'torrents.tracker_error_hint', tone: 'danger' },
+  '#other': { icon: 'plug', label: 'torrents.tracker_other_error', hint: 'torrents.tracker_other_error_hint', tone: 'danger' },
+  '#warning': { icon: 'warning', label: 'torrents.tracker_warning', hint: 'torrents.tracker_warning_hint', tone: 'warn' },
+}
+
 export type SectionId = 'status' | 'categories' | 'tags' | 'trackers'
 
 export interface SidebarProps {
@@ -30,6 +39,8 @@ export interface SidebarProps {
   categories: CategoryRow[]
   tags: string[]
   trackers: string[]
+  /** The server flags tracker trouble (Web API 2.11.7+): list 跟踪器错误 / 其他错误 / 警告 after 无跟踪器. */
+  trackerStatuses: boolean
   /** Folded sections and category parents ('cat:<name>'). */
   folded: readonly string[]
   onToggleFold: (id: string) => void
@@ -167,6 +178,26 @@ export function Sidebar(props: SidebarProps) {
           onPick={() => props.onFilter({ tracker: '' })}
           onMenu={(e, at) => props.onMenu({ kind: 'tracker', value: '', label: t('torrents.trackerless') }, e, at)}
         />
+        <Show when={props.trackerStatuses}>
+          <For each={TRACKER_STATUSES}>
+            {(s) => {
+              const view = TRACKER_STATUS_VIEW[s]
+              const count = () => props.counts.trackerStatus[s]
+              return (
+                <Entry
+                  icon={view.icon}
+                  tone={count() > 0 ? view.tone : undefined}
+                  label={t(view.label)}
+                  title={t(view.hint)}
+                  count={count()}
+                  on={props.filters.tracker === s}
+                  onPick={() => props.onFilter({ tracker: s })}
+                  onMenu={(e, at) => props.onMenu({ kind: 'tracker', value: s, label: t(view.label) }, e, at)}
+                />
+              )
+            }}
+          </For>
+        </Show>
         <For each={props.trackers}>
           {(host) => (
             <Entry
@@ -203,6 +234,8 @@ function Section(props: { id: SectionId; title: string; folded: boolean; onToggl
 
 function Entry(props: {
   icon: IconName
+  /** Tints the icon (not while the entry is picked: it then takes the selection's colour). */
+  tone?: EntryTone
   label: string
   count: number
   on: boolean
@@ -244,7 +277,7 @@ function Entry(props: {
         ref={btn}
         type="button"
         class="ti"
-        classList={{ on: props.on, 'tp-virtual': !!props.dim }}
+        classList={{ on: props.on, 'tp-virtual': !!props.dim, 'tp-ic-danger': props.tone === 'danger', 'tp-ic-warn': props.tone === 'warn' }}
         aria-pressed={props.on}
         title={props.title}
         onClick={() => props.onPick()}

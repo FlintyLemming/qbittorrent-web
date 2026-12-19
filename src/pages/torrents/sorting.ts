@@ -1,4 +1,4 @@
-import type { Torrent, TorrentState } from '~/api/types'
+import type { ShareLimitAction, ShareLimitsMode, Torrent, TorrentState } from '~/api/types'
 import { tagList, trackerHost } from '~/lib/torrent'
 
 export type SortValue = number | string
@@ -30,6 +30,10 @@ const STATE_ORDER: TorrentState[] = [
   'unknown',
 ]
 const STATE_RANK = new Map(STATE_ORDER.map((s, i) => [s, i]))
+
+/** Share limit settings in the order qBittorrent's own dialog lists them ("Default", which follows the category or the global setting, first). */
+const MODE_RANK: Record<ShareLimitsMode, number> = { Default: 0, MatchAny: 1, MatchAll: 2 }
+const ACTION_RANK: Record<ShareLimitAction, number> = { Default: 0, Stop: 1, Remove: 2, RemoveWithContent: 3, EnableSuperSeeding: 4 }
 
 const num = (v: number | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : -1)
 
@@ -76,6 +80,8 @@ export const SORT_KEYS: Record<string, (t: Torrent) => SortValue> = {
   completed: (t) => num(t.completed),
   // -2 is the global limit (shown 全局, first), -1 none (shown ∞, after every ratio).
   ratio_limit: (t) => (t.ratio_limit === -2 ? -1 : t.ratio_limit < 0 ? LAST : num(t.ratio_limit)),
+  share_limits_mode: (t) => (t.share_limits_mode ? (MODE_RANK[t.share_limits_mode] ?? LAST) : -1),
+  share_limit_action: (t) => (t.share_limit_action ? (ACTION_RANK[t.share_limit_action] ?? LAST) : -1),
   seen_complete: (t) => when(t.seen_complete),
   last_activity: (t) => when(t.last_activity),
   availability: (t) => num(t.availability),

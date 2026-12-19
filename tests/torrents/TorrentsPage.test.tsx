@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainData } from '~/api/types'
+import { setApiVersion } from '~/api/version'
 import * as copytext from '~/lib/copytext'
 import * as actions from '~/pages/torrents/actions'
 import { DEFAULT_FILTERS } from '~/pages/torrents/filters'
-import { setFilters, setSort } from '~/pages/torrents/prefs'
+import { filters, setFilters, setSort } from '~/pages/torrents/prefs'
 import TorrentsPage from '~/pages/torrents/TorrentsPage'
 import * as syncModule from '~/state/sync'
 import { initViewport } from '~/state/viewport'
@@ -378,6 +379,127 @@ describe('TorrentsPage', () => {
     fireEvent.contextMenu(within(side()).getByRole('button', { name: /Empty\s*0/ }))
     fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '删除未使用的分类' }))
     expect(actions.confirmRemoveCategories).toHaveBeenCalledWith(['Empty'])
+  })
+})
+
+describe('TorrentsPage across Web API versions', () => {
+  afterEach(() => setApiVersion('2.11.0'))
+  const statusBar = () => screen.getByRole('group', { name: '状态栏' })
+  const flags = (error: boolean, other: boolean, warning: boolean) => ({
+    has_tracker_error: error,
+    has_other_announce_error: other,
+    has_tracker_warning: warning,
+  })
+
+  it('lists the tracker trouble entries with counts on 2.11.7+, and filters by them as the official WebUI does', () => {
+    setApiVersion('2.16.2')
+    render(() => <TorrentsPage />)
+    seed()
+    apply({ torrents: { aa: flags(true, false, true), bb: flags(false, true, false), cc: flags(false, false, false) } })
+    const entry = (name: RegExp) => within(side()).getByRole('button', { name })
+    expect(entry(/^跟踪器错误\s*1$/)).toBeTruthy()
+    expect(entry(/^其他错误\s*1$/).classList.contains('tp-ic-danger')).toBe(true)
+    expect(entry(/^警告\s*1$/).classList.contains('tp-ic-warn')).toBe(true)
+
+    fireEvent.click(entry(/^跟踪器错误/))
+    expect(filters().tracker).toBe('#error')
+    expect(rowNames()).toEqual(['Ubuntu ISO'])
+    fireEvent.click(entry(/^其他错误/))
+    expect(rowNames()).toEqual(['Debian netinst'])
+    fireEvent.click(entry(/^警告/))
+    expect(rowNames()).toEqual(['Ubuntu ISO'])
+    // The flags follow the refreshes; an entry with nothing in it loses its tint.
+    apply({ torrents: { cc: flags(false, false, true), bb: flags(false, false, false) } })
+    expect(rowNames()).toEqual(['Ubuntu ISO', 'Big Buck Bunny'])
+    expect(entry(/^警告\s*2$/).getAttribute('aria-pressed')).toBe('true')
+    expect(entry(/^其他错误\s*0$/).classList.contains('tp-ic-danger')).toBe(false)
+    // Picked, the entry is no quiet tracker host kept in the list.
+    expect(within(side()).queryByRole('button', { name: /#warning/ })).toBeNull()
+
+    fireEvent.contextMenu(entry(/^警告/))
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: '开始种子' }))
+    expect(actions.startTorrents).toHaveBeenCalledWith(['aa', 'cc'])
+  })
+
+  it('shows them for a server that sends the flags whatever version it reports', () => {
+    render(() => <TorrentsPage />)
+    seed()
+    expect(within(side()).queryByRole('button', { name: /^跟踪器错误/ })).toBeNull()
+    apply({ torrents: { aa: flags(true, false, false), bb: flags(false, false, false), cc: flags(false, false, false) } })
+    expect(within(side()).getByRole('button', { name: /^跟踪器错误\s*1$/ })).toBeTruthy()
+  })
+
+  it('leaves them out before 2.11.7, and drops such a filter kept from a newer server', () => {
+    setFilters({ ...DEFAULT_FILTERS, tracker: '#warning' })
+    render(() => <TorrentsPage />)
+    seed()
+    expect(within(side()).queryByRole('button', { name: /^跟踪器错误|^其他错误|^警告/ })).toBeNull()
+    expect(filters().tracker).toBeNull()
+    expect(rowNames()).toHaveLength(3)
+  })
+
+  it('says in the status bar when the whole session is paused (2.16.2), and nothing on older servers', () => {
+    setApiVersion('2.16.2')
+    render(() => <TorrentsPage />)
+    seed()
+    expect(within(statusBar()).queryByText('会话已暂停')).toBeNull()
+    apply({ server_state: { session_state: true } })
+    const paused = within(statusBar()).getByText('会话已暂停')
+    expect(paused.closest('.tp-paused')?.getAttribute('title')).toBe('qBittorrent 的整个会话已暂停：所有种子都不会收发数据\n点击恢复会话')
+    apply({ server_state: { session_state: false } })
+    expect(within(statusBar()).queryByText('会话已暂停')).toBeNull()
+  })
+
+  it('nests categories always from 2.15, which no longer sends use_subcategories, and not before unless it is on', () => {
+    const nested = () =>
+      apply({
+        full_update: true,
+        torrents: {
+          aa: { name: 'Ubuntu ISO', state: 'downloading', category: 'Linux' },
+          bb: { name: 'Debian netinst', state: 'stoppedDL', category: 'Linux/Debian' },
+        },
+        categories: { Linux: { name: 'Linux', savePath: '' }, 'Linux/Debian': { name: 'Linux/Debian', savePath: '' } },
+        server_state: { connection_status: 'connected' },
+      })
+    render(() => <TorrentsPage />)
+    nested()
+    expect(within(side()).getByRole('button', { name: /^Linux\s*1$/ })).toBeTruthy()
+    expect(within(side()).getByRole('button', { name: /^Linux\/Debian\s*1$/ })).toBeTruthy()
+    cleanup()
+
+    setApiVersion('2.15.0')
+    render(() => <TorrentsPage />)
+    nested()
+    fireEvent.click(within(side()).getByRole('button', { name: /^Linux\s*2$/ }))
+    expect(rowNames()).toEqual(['Debian netinst', 'Ubuntu ISO'])
+    fireEvent.click(within(side()).getByRole('button', { name: /^Debian\s*1$/ }))
+    expect(rowNames()).toEqual(['Debian netinst'])
+  })
+
+  it('offers the share limit columns when the torrents carry them (2.12+ / 2.15.3+)', async () => {
+    render(() => <TorrentsPage />)
+    seed()
+    const chooser = () => {
+      fireEvent.click(screen.getByRole('button', { name: '显示的列' }))
+      return screen.getByRole('menu')
+    }
+    const offered = (menu: HTMLElement) => within(menu).queryAllByRole('menuitemcheckbox').map((m) => m.textContent)
+    let menu = chooser()
+    expect(offered(menu)).not.toContain('达到限制时的操作')
+    expect(offered(menu)).not.toContain('分享限制模式')
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    const share = { share_limit_action: 'RemoveWithContent', share_limits_mode: 'MatchAll' } as const
+    apply({ torrents: { aa: share, bb: share, cc: share } })
+    menu = chooser()
+    expect(within(menu).getByRole('menuitemcheckbox', { name: '分享限制模式' }).getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: '达到限制时的操作' }))
+    expect(within(grid()).getAllByRole('columnheader').map((h) => h.textContent)).toContain('达到限制时的操作')
+    expect(row('Ubuntu ISO').textContent).toContain('删除种子及其内容')
+    // The chooser opens again for the next tick: close it.
+    fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 })
 

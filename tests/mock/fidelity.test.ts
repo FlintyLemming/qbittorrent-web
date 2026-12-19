@@ -2,6 +2,7 @@
 // Details where the mock must answer exactly as qBittorrent 5.0 (or 5.1) does, checked against its source.
 import { afterEach, describe, expect, it } from 'vitest'
 import { bencode, type BDict } from '../../mock/bencode'
+import { API_5_0 } from '../../mock/version'
 import { startMock, type Harness } from './harness'
 
 type Info = Record<string, unknown> & { hash: string; name: string; state: string }
@@ -10,8 +11,8 @@ type Main = { rid: number; full_update?: boolean; categories?: Record<string, Re
 let h: Harness
 afterEach(() => h?.close())
 
-async function start(api?: string): Promise<Harness> {
-  h = await startMock(api ? { api } : {})
+async function start(api = API_5_0): Promise<Harness> {
+  h = await startMock({ api })
   await h.login()
   return h
 }
@@ -233,7 +234,11 @@ describe('rss', () => {
 describe('memory over a long run', () => {
   it('does not keep every session of repeated logins', async () => {
     await start()
-    for (let i = 0; i < 300; i++) await h.login()
+    // A fresh session each time (a login with a valid session just keeps it).
+    for (let i = 0; i < 300; i++) {
+      h.dropCookie()
+      await h.login()
+    }
     expect(h.world.sessions.size).toBeLessThanOrEqual(256)
     expect((await h.get('app/version')).status).toBe(200)
   })

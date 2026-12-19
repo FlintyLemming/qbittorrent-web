@@ -1,10 +1,15 @@
 /** sync/*, transfer/* and log/*: the polled endpoints and the global speed controls. */
 import { mainResponse, peersResponse } from './diff'
-import { badRequest, json, notFound, ok, text } from './http'
+import { badRequest, json, noContent, notFound, ok, text } from './http'
 import type { LogLevel } from './log'
-import { prefStr } from './prefs'
+import { prefNum, prefStr } from './prefs'
 import { action, reader, type Ctx, type Routes } from './route'
+import { isRunning, resetTrackers } from './torrent'
+import { API_SEED_MODE, API_SESSION_PAUSE } from './version'
 import { mainSnapshot, peersSnapshot, transferInfoJson } from './views'
+
+/** QString::toInt for transfer/setSpeedLimits: an integer, else 0. */
+const toInt = (v: string): number => (/^\s*[+-]?\d+\s*$/.test(v) ? Number(v) : 0)
 
 const LEVELS: [string, LogLevel][] = [
   ['normal', 1],
@@ -68,6 +73,53 @@ export const syncRoutes: Routes = {
     c.w.prefs[c.w.altSpeed ? 'alt_up_limit' : 'up_limit'] = Math.max(0, Math.round(c.p.needNum('limit')))
     return ok()
   }),
+  // 5.3: the four global limits at once (bytes/s, 0 = unlimited).
+  'transfer/getSpeedLimits': reader(
+    (c) =>
+      json({
+        up_limit: prefNum(c.w.prefs, 'up_limit', 0),
+        dl_limit: prefNum(c.w.prefs, 'dl_limit', 0),
+        alt_up_limit: prefNum(c.w.prefs, 'alt_up_limit', 0),
+        alt_dl_limit: prefNum(c.w.prefs, 'alt_dl_limit', 0),
+      }),
+    { since: API_SEED_MODE },
+  ),
+  'transfer/setSpeedLimits': action(
+    (c) => {
+      const keys = ['up_limit', 'dl_limit', 'alt_up_limit', 'alt_dl_limit'] as const
+      const missing = keys.filter((k) => !c.p.has(k))
+      if (missing.length) throw badRequest(`Missing required parameters: ${missing.join(', ')}`)
+      for (const k of keys) c.w.prefs[k] = Math.max(0, toInt(c.p.need(k)))
+      return noContent()
+    },
+    { since: API_SEED_MODE },
+  ),
+  // 5.3: pausing the session stops every transfer and announce (torrents keep their own state) until it resumes.
+  'transfer/pauseSession': action(
+    (c) => {
+      if (!c.w.sessionPaused) {
+        c.w.sessionPaused = true
+        for (const t of c.w.torrents.values()) {
+          resetTrackers(t)
+          t.live.clear()
+          t.dlspeed = 0
+          t.upspeed = 0
+        }
+      }
+      return noContent()
+    },
+    { since: API_SESSION_PAUSE },
+  ),
+  'transfer/resumeSession': action(
+    (c) => {
+      if (c.w.sessionPaused) {
+        c.w.sessionPaused = false
+        for (const t of c.w.torrents.values()) if (isRunning(t)) for (const tr of t.trackers) tr.updatingUntil = c.now / 1000 + 1.5
+      }
+      return noContent()
+    },
+    { since: API_SESSION_PAUSE },
+  ),
   'transfer/banPeers': action((c) => {
     const ips = c.p.list('peers', '|').map((p) => {
       const m = /^\[([^\]]+)\]:\d+$/.exec(p) ?? /^([^:]+):\d+$/.exec(p)

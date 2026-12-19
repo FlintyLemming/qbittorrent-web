@@ -58,6 +58,14 @@ export function ratioOf(t: MockTorrent): number {
   return Math.min(MAX_RATIO, t.uploaded / base)
 }
 
+/** Forgets what the trackers answered: qBittorrent resets their status when a torrent stops (or the session pauses). */
+export function resetTrackers(t: MockTorrent): void {
+  for (const tr of t.trackers) {
+    tr.contacted = false
+    tr.updatingUntil = 0
+  }
+}
+
 /** Moving data right now (not stopped, queued, checking, moving or failed). */
 export const isRunning = (t: MockTorrent): boolean =>
   t.mode !== 'stopped' && !t.queued && !t.op && !t.error && !t.missing

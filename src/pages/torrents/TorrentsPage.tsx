@@ -17,7 +17,7 @@ import { toast } from '~/ui/Toast'
 import { confirmDelete, openAddDialog, startTorrents, stopTorrents, type AddDialogInput } from './actions'
 import { tor } from './cells'
 import { defaultLayout, reorderShown, toggleColumn, type ColumnId } from './columnLayout'
-import { buildColumns } from './columns'
+import { buildColumns, missingColumns } from './columns'
 import { openColumnsDialog } from './ColumnsDialog'
 import { DetailsPanel } from './details/DetailsPanel'
 import { DropPaste } from './DropPaste'
@@ -50,6 +50,7 @@ import { detailsTarget, pruneSel, selectedInOrder } from './sel'
 import { Sidebar } from './Sidebar'
 import { sideMenu, type SideEntry } from './sideMenu'
 import { SelectBar, StatusBar } from './StatusBar'
+import { sameOrder } from './sorting'
 import { Toolbar } from './Toolbar'
 import { TorrentTable, type TorrentTableApi } from './TorrentTable'
 
@@ -109,8 +110,10 @@ export default function TorrentsPage() {
     return Math.floor(Date.now() / 1000)
   })
   const allColumns = createMemo(() => buildColumns(now))
-  const hasPopularity = createMemo(() => torrentList()[0]?.popularity !== undefined)
-  const available = (id: ColumnId) => id !== 'popularity' || hasPopularity()
+  // Columns of fields an older server does not send are not offered (any torrent tells: they all carry the same fields).
+  // The memo reads a live field (popularity) of the first torrent: it compares, so a refresh changes nothing downstream.
+  const missing = createMemo(() => missingColumns(torrentList()[0]), [], { equals: sameOrder })
+  const available = (id: ColumnId) => !missing().includes(id)
   const shownColumns = createMemo(() => {
     const all = allColumns()
     return columnLayout()
@@ -236,6 +239,7 @@ export default function TorrentsPage() {
       categories={data.categories()}
       tags={data.tags()}
       trackers={data.trackerHosts()}
+      trackerStatuses={data.trackerStatuses()}
       folded={folded()}
       onToggleFold={toggleFolded}
       onFilter={setFilter}

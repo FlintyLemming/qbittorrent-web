@@ -26,6 +26,11 @@ export type TorrentState =
   | 'moving'
   | 'unknown'
 
+/** API 2.12+: what happens when a share limit is reached ("Default" follows the global setting). */
+export type ShareLimitAction = 'Default' | 'Stop' | 'Remove' | 'RemoveWithContent' | 'EnableSuperSeeding'
+/** API 2.15.3+: whether any limit or all of them must be reached. */
+export type ShareLimitsMode = 'Default' | 'MatchAny' | 'MatchAll'
+
 /** One torrent, as torrents/info and sync/maindata return it (`hash` is added for maindata, which keys by it). */
 export interface Torrent {
   hash: string
@@ -73,6 +78,13 @@ export interface Torrent {
   seeding_time_limit: number
   seen_complete: number
   seq_dl: boolean
+  /** API 2.12+ / 2.15.3+ */
+  share_limit_action?: ShareLimitAction
+  share_limits_mode?: ShareLimitsMode
+  /** API 2.11.7+ (qBittorrent 5.2+): a tracker answers with a warning / an error / another announce error (null before the first announce). */
+  has_tracker_warning?: boolean | null
+  has_tracker_error?: boolean | null
+  has_other_announce_error?: boolean | null
   size: number
   state: TorrentState
   super_seeding: boolean
@@ -91,7 +103,14 @@ export interface Torrent {
 export interface Category {
   name: string
   savePath: string
-  download_path?: string | false
+  /** null since API 2.11.10 when the category has none. */
+  download_path?: string | false | null
+  /** API 2.16.2+: the category's own share limits. */
+  ratio_limit?: number
+  seeding_time_limit?: number
+  inactive_seeding_time_limit?: number
+  share_limit_action?: ShareLimitAction
+  share_limits_mode?: ShareLimitsMode
 }
 
 export type ConnectionStatus = 'connected' | 'firewalled' | 'disconnected'
@@ -122,7 +141,13 @@ export interface ServerState {
   up_info_speed: number
   up_rate_limit: number
   use_alt_speed_limits: boolean
+  /** Gone in API 2.15 (subcategories are always on there): use subcategoriesOn() from src/state/sync.ts. */
   use_subcategories?: boolean
+  /** API 2.16.2+: true while the whole session is paused (transfer/pauseSession) — qBittorrent sends isPaused(). */
+  session_state?: boolean
+  /** API 2.16.0+ */
+  request_latency?: number
+  queued_tracker_announces?: number
   write_cache_overload: string
 }
 
@@ -199,6 +224,11 @@ export interface TorrentProperties {
   up_limit: number
   up_speed: number
   up_speed_avg: number
+  /** API 2.15.1+: distributed copies of the selected files. */
+  availability?: number
+  has_metadata?: boolean
+  private?: boolean | null
+  progress?: number
 }
 
 /** 0 disabled (DHT/PeX/LSD rows), 1 not contacted, 2 working, 3 updating, 4 not working; 5.1+: 5 tracker error, 6 unreachable. */
@@ -213,6 +243,11 @@ export interface Tracker {
   num_leeches: number
   num_downloaded: number
   msg: string
+  /** API 2.13+ (status 3 "updating" is gone there: this flag says it) */
+  updating?: boolean
+  next_announce?: number
+  min_announce?: number
+  endpoints?: { name: string; updating?: boolean; status: TrackerStatus; msg: string; bt_version?: number; num_peers: number; num_seeds: number; num_leeches: number; num_downloaded: number; next_announce?: number; min_announce?: number }[]
 }
 
 export interface WebSeed {
@@ -246,8 +281,14 @@ export interface Peer {
   files: string
   flags: string
   flags_desc: string
+  /** Absent for I2P peers (API 2.13+), which carry `i2p_dest` instead. */
   ip: string
   port: number
+  i2p_dest?: string
+  /** API 2.15.1+ when peer host name resolution is on. */
+  host_name?: string
+  /** API 2.16.0+: this peer's share of our progress. */
+  contribution?: number
   progress: number
   relevance: number
   up_speed: number

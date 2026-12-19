@@ -5,6 +5,7 @@
 import { badRequest, conflict, json, notFound, ok } from './http'
 import { fnv1a, mulberry32, pick, randInt } from './random'
 import { action, reader, type Ctx, type Routes } from './route'
+import { atLeast } from './version'
 
 export const CATEGORY_NAMES: Record<string, string> = {
   all: 'All categories',
@@ -44,6 +45,9 @@ export interface SearchResult {
 export interface Job {
   id: number
   pattern: string
+  category: string
+  /** The plugins it searches with (names). */
+  plugins: string[]
   startedAt: number
   duration: number
   stoppedAt: number | null
@@ -242,7 +246,16 @@ export class SearchState {
   start(pattern: string, pluginNames: string[], category: string, now: number): Job {
     const plugins = this.plugins.filter((p) => pluginNames.includes(p.name) && (category === 'all' || p.categories.includes(category)))
     const id = this.nextId++
-    const job: Job = { id, pattern, startedAt: now, duration: 3000 + (fnv1a(pattern) % 4000), stoppedAt: null, results: makeResults(pattern, category, plugins, now) }
+    const job: Job = {
+      id,
+      pattern,
+      category,
+      plugins: pluginNames,
+      startedAt: now,
+      duration: 3000 + (fnv1a(pattern) % 4000),
+      stoppedAt: null,
+      results: makeResults(pattern, category, plugins, now),
+    }
     if (!plugins.length) job.stoppedAt = now
     this.jobs.set(id, job)
     return job
@@ -301,10 +314,20 @@ export const searchRoutes: Routes = {
   }),
   'search/status': reader((c) => {
     const s = c.w.search
-    const id = c.p.num('id')
-    const list = id === undefined ? [...s.jobs.values()] : [s.jobs.get(id)]
+    // An id of 0 (or none) means every job.
+    const id = c.p.num('id') ?? 0
+    const list = id === 0 ? [...s.jobs.values()] : [s.jobs.get(id)]
     if (list.some((j) => !j)) throw notFound()
-    return json(list.map((j) => ({ id: j!.id, status: statusOf(c, j!), total: s.visible(j!, c.now) })))
+    // 5.3 (Web API 2.16.1) also says what each job searches for.
+    const more = atLeast(c.w.profile, '2.16.1')
+    return json(
+      list.map((j) => ({
+        id: j!.id,
+        status: statusOf(c, j!),
+        ...(more ? { pattern: j!.pattern, category: j!.category, plugins: j!.plugins } : {}),
+        total: s.visible(j!, c.now),
+      })),
+    )
   }),
   'search/results': reader((c) => {
     const j = job(c)

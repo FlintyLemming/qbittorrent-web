@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Category } from '~/api/types'
 import {
+  addOutcome,
+  addOutcomeMessage,
   autoSavePath,
   defaultForm,
   emptyMemory,
@@ -123,15 +125,57 @@ describe('toAddOptions', () => {
     expect(toAddOptions({ ...base(), share: { ...share, ratio: 'x' } }, { urls: ['h'], files: [] })).toEqual({ error: 'ratio' })
     expect(toAddOptions(base(), { urls: [], files: [] })).toEqual({ error: 'nothing' })
   })
+
+  it('sends the share-limit action and mode (API 2.12 / 2.15.3) only when chosen, and not with "no limit"', () => {
+    const opts = (share: Partial<ReturnType<typeof base>['share']>) => {
+      const r = toAddOptions({ ...base(), share: { ...base().share, ...share } }, { urls: ['h'], files: [] })
+      return 'options' in r ? r.options : null
+    }
+    expect(opts({})).not.toHaveProperty('shareLimitAction')
+    expect(opts({})).not.toHaveProperty('shareLimitsMode')
+    // With the global limits: the action alone, no limits.
+    const global = opts({ action: 'Remove', limitsMode: 'MatchAll' })
+    expect(global).toMatchObject({ shareLimitAction: 'Remove', shareLimitsMode: 'MatchAll' })
+    expect(global).not.toHaveProperty('ratioLimit')
+    expect(opts({ mode: 'custom', ratioOn: true, ratio: '1.5', action: 'EnableSuperSeeding' })).toMatchObject({
+      ratioLimit: 1.5,
+      shareLimitAction: 'EnableSuperSeeding',
+    })
+    expect(opts({ mode: 'unlimited', action: 'Stop' })).not.toHaveProperty('shareLimitAction')
+  })
 })
 
 describe('parseAddResult', () => {
-  it('reads "Ok." / "Fails." and the JSON counts of newer servers', () => {
+  it('reads "Ok." / "Fails." of servers before Web API 2.14', () => {
     expect(parseAddResult('Ok.')).toEqual({ ok: true })
     expect(parseAddResult('')).toEqual({ ok: true })
     expect(parseAddResult('Fails.')).toEqual({ ok: false })
-    expect(parseAddResult('{"success_count":2,"failure_count":1,"pending_count":0}')).toEqual({ ok: true, added: 2 })
-    expect(parseAddResult('{"success_count":0,"failure_count":3,"pending_count":0}')).toEqual({ ok: false, added: 0 })
-    expect(parseAddResult('{"success_count":0,"failure_count":0,"pending_count":1}')).toEqual({ ok: true, added: 1 })
+  })
+
+  it('reads the JSON counts of Web API 2.14+ (added, refused, still being fetched)', () => {
+    const json = (s: number, f: number, p: number) =>
+      JSON.stringify({ success_count: s, failure_count: f, pending_count: p, added_torrent_ids: [] })
+    expect(parseAddResult(json(2, 1, 0))).toEqual({ ok: true, added: 2, failed: 1, pending: 0 })
+    expect(parseAddResult(json(0, 0, 1))).toEqual({ ok: true, added: 0, failed: 0, pending: 1 })
+    expect(parseAddResult(json(0, 3, 0))).toEqual({ ok: false, added: 0, failed: 3, pending: 0 })
+    expect(parseAddResult('{"success_count":1}')).toEqual({ ok: true, added: 1, failed: 0, pending: 0 })
+    expect(parseAddResult('{not json')).toEqual({ ok: true })
+  })
+})
+
+describe('the message after adding', () => {
+  it('takes "Ok." as everything sent added, and the counts as they come', () => {
+    expect(addOutcome({ ok: true }, 3)).toEqual({ added: 3, failed: 0, pending: 0 })
+    expect(addOutcome({ ok: true, added: 1, failed: 2, pending: 1 }, 4)).toEqual({ added: 1, failed: 2, pending: 1 })
+  })
+
+  it('says what was added, what is still on its way and what was refused', () => {
+    expect(addOutcomeMessage({ added: 3, failed: 0, pending: 0 })).toEqual({ text: '已添加 3 个种子', tone: 'success' })
+    expect(addOutcomeMessage({ added: 2, failed: 1, pending: 0 })).toEqual({
+      text: '已添加 2 个种子，1 个未能添加（可能已存在）',
+      tone: 'info',
+    })
+    expect(addOutcomeMessage({ added: 0, failed: 0, pending: 2 })).toEqual({ text: '2 个种子正在获取中，完成后自动添加', tone: 'info' })
+    expect(addOutcomeMessage({ added: 1, failed: 1, pending: 2 }).text).toBe('已添加 1 个种子，另有 2 个正在获取中，1 个未能添加（可能已存在）')
   })
 })

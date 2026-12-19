@@ -10,5 +10,8 @@ export const downloadLimit = async (): Promise<number> => Number(await getText('
 export const uploadLimit = async (): Promise<number> => Number(await getText('transfer/uploadLimit')) || 0
 export const setDownloadLimit = (limit: number): Promise<string> => post('transfer/setDownloadLimit', { limit: Math.max(0, Math.round(limit)) })
 export const setUploadLimit = (limit: number): Promise<string> => post('transfer/setUploadLimit', { limit: Math.max(0, Math.round(limit)) })
+/** Web API 2.16.2+ (qBittorrent 5.3): stops / resumes all transfers at once (`server_state.session_state`). */
+export const pauseSession = (): Promise<string> => post('transfer/pauseSession')
+export const resumeSession = (): Promise<string> => post('transfer/resumeSession')
 /** "ip:port" each */
 export const banPeers = (peers: string[]): Promise<string> => post('transfer/banPeers', { peers: peers.join('|') })

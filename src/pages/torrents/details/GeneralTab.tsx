@@ -1,6 +1,7 @@
 import { createMemo, For, Index, Show, untrack } from 'solid-js'
 import * as api from '~/api'
 import type { PieceState, TorrentProperties } from '~/api/types'
+import { apiAtLeast } from '~/api/version'
 import { t } from '~/i18n'
 import { formatPercent } from '~/lib/format'
 import { isChecking } from '~/lib/torrent'
@@ -9,19 +10,26 @@ import { sync } from '~/state/sync'
 import { Button } from '~/ui/Button'
 import { InfoBar, Spinner } from '~/ui/Feedback'
 import { Icon } from '~/ui/Icon'
-import { infoRows, linkify, transferRows, type InfoRow } from './general'
-import { pieceCounts } from './pieces'
-import { PiecesBar } from './PiecesBar'
+import { infoRows, linkify, showsAvailability, transferRows, type InfoRow } from './general'
+import { availabilityText, pieceCounts } from './pieces'
+import { AvailabilityBar, PiecesBar } from './PiecesBar'
 import { createPolled } from './poller'
+import { pieceAvailability } from './requests'
 import type { TabProps } from './slot'
-import { copyAndTell, pollable } from './util'
+import { copyAndTell, isAbort, pollable } from './util'
 
 interface GeneralData {
-  props: TorrentProperties
+  /** `availability` (distributed copies of the wanted files): Web API 2.15.1+. */
+  props: TorrentProperties & { availability?: number }
   pieces: PieceState[]
   /** Every piece was in at the last look: while the torrent stays complete the states need not be fetched again. */
   piecesDone: boolean
+  /** How many peers have each piece (Web API 2.15.1+), while the torrent downloads. */
+  avail?: number[]
 }
+
+/** torrents/pieceAvailability came with Web API 2.15.1 (qBittorrent 5.2). */
+const hasPieceAvailability = (): boolean => apiAtLeast('2.15.1')
 
 function Value(props: { row: InfoRow }) {
   return (
@@ -90,11 +98,24 @@ export function GeneralTab(props: TabProps) {
     async load(hash, signal, prev) {
       const tor = untrack(() => sync.torrents[hash])
       const reuse = !!prev?.piecesDone && !!tor && tor.progress >= 1 && !isChecking(tor.state)
-      const [p, pieces] = await Promise.all([
+      const wantAvail = hasPieceAvailability() && showsAvailability(tor)
+      const [p, pieces, avail] = await Promise.all([
         api.torrents.properties(hash, signal),
         reuse ? Promise.resolve(prev.pieces) : api.torrents.pieceStates(hash, signal),
+        // The bar is extra: a failure leaves it out rather than the whole tab.
+        wantAvail
+          ? pieceAvailability(hash, signal).catch((e: unknown) => {
+              if (isAbort(e)) throw e
+              return undefined
+            })
+          : undefined,
       ])
-      return { props: p, pieces, piecesDone: pieces.length > 0 && pieces.every((s) => s === 2) }
+      return {
+        props: p,
+        pieces,
+        piecesDone: pieces.length > 0 && pieces.every((s) => s === 2),
+        avail: Array.isArray(avail) ? avail : undefined,
+      }
     },
   })
 
@@ -108,6 +129,10 @@ export function GeneralTab(props: TabProps) {
     const [, busy, have] = pieceCounts(s)
     return t('details.g.pieces_bar', { have, busy, n: s.length })
   })
+  const avail = () => polled.data()?.avail
+  const availShown = () => hasPieceAvailability() && showsAvailability(torrent()) && !!avail()?.length
+  const availAvg = () => availabilityText(polled.data()?.props.availability ?? torrent()?.availability)
+  const availLabel = () => (availAvg() ? t('details.g.avail_bar', { avg: availAvg() }) : t('details.g.availability'))
 
   return (
     <div class="td-scroll td-gen">
@@ -137,6 +162,13 @@ export function GeneralTab(props: TabProps) {
           {t('details.g.legend_missing')}
         </span>
       </div>
+      <Show when={availShown()}>
+        <div class="td-prog td-avail">
+          <span class="td-prog-l">{t('details.g.availability')}</span>
+          <AvailabilityBar values={avail()} label={availLabel()} />
+          <span class="td-prog-v">{availAvg()}</span>
+        </div>
+      </Show>
       <Pairs title={t('details.g.transfer')} rows={transfer()} busy={polled.loading()} />
       <Pairs title={t('details.g.info')} rows={info()} />
     </div>

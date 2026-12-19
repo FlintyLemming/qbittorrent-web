@@ -2,7 +2,7 @@
  * The world the mock starts with: freely distributable content only (Linux/BSD images, open datasets, public-domain
  * films, Blender open movies, Creative Commons music), spread over every torrent state qBittorrent has.
  */
-import type { FilePriority } from './model'
+import type { FilePriority, ShareLimitAction, ShareLimits, ShareLimitsMode, TrackerFailState } from './model'
 
 const MiB = 1024 ** 2
 
@@ -59,24 +59,44 @@ export interface TorrentSpec {
   dlLimitKiB?: number
   upLimitKiB?: number
   ratioLimit?: number
+  shareLimitAction?: ShareLimitAction
+  shareLimitsMode?: ShareLimitsMode
   error?: string
   moveTo?: string
   /** A manual save path (otherwise the category's, under automatic management). */
   savePath?: string
 }
 
-/** Trackers that fail for good, with libtorrent's message. */
-export const FAILING_TRACKERS: Record<string, string> = {
-  'https://ipv6.torrent.ubuntu.com/announce': 'Network is unreachable',
-  'udp://tracker.coppersurfer.tk:6969': 'Host not found (authoritative)',
-  'udp://tracker.leechers-paradise.org:6969': 'Host not found (authoritative)',
-  'udp://open.demonii.com:1337/announce': 'timed out',
-  'udp://tracker.opensuse.org:6969/announce': 'timed out',
+/**
+ * Trackers that fail for good, with libtorrent's message and how they fail (Web API 2.13+ status): 4 not working,
+ * 5 the tracker answers with an error ("tracker error"), 6 skipped on every endpoint ("unreachable").
+ */
+export const FAILING_TRACKERS: Record<string, readonly [message: string, state: TrackerFailState]> = {
+  'https://ipv6.torrent.ubuntu.com/announce': ['Network is unreachable', 6],
+  'udp://tracker.coppersurfer.tk:6969': ['Host not found (authoritative)', 4],
+  'udp://tracker.leechers-paradise.org:6969': ['Host not found (authoritative)', 4],
+  'udp://open.demonii.com:1337/announce': ['timed out', 4],
+  'udp://tracker.opensuse.org:6969/announce': ['Requested download is not authorized for use with this tracker.', 5],
+  'udp://tracker-udp.gbitt.info:80/announce': ['unregistered torrent', 5],
 }
 
-/** WebTorrent (wss://) trackers: libtorrent cannot use them. */
-export const trackerFailure = (url: string): string | null =>
-  FAILING_TRACKERS[url] ?? (/^wss?:/i.test(url) ? 'unsupported URL protocol' : /\.(invalid|example|test)(?::|\/|$)/i.test(url) ? 'Host not found (authoritative)' : null)
+/** Working trackers that send a warning message along with their answer. */
+export const TRACKER_WARNINGS: Record<string, string> = {
+  'http://bt1.archive.org:6969/announce': 'Please also use the web seeds: this tracker is rate limited',
+  'http://torrent.fedoraproject.org:6969/announce': 'Fedora 41 torrents will be retired 4 weeks after the Fedora 43 release',
+}
+
+/** How a tracker behaves: its failure (message and status) or its warning, from its URL. */
+export function trackerHealth(url: string): { failure: string | null; failState: TrackerFailState; warning: string | null } {
+  const known = FAILING_TRACKERS[url]
+  if (known) return { failure: known[0], failState: known[1], warning: null }
+  // WebTorrent (wss://) trackers: libtorrent cannot use them.
+  if (/^wss?:/i.test(url)) return { failure: 'unsupported URL protocol', failState: 4, warning: null }
+  if (/\.(invalid|example|test)(?::|\/|$)/i.test(url)) return { failure: 'Host not found (authoritative)', failState: 4, warning: null }
+  return { failure: null, failState: 4, warning: TRACKER_WARNINGS[url] ?? null }
+}
+
+export const trackerFailure = (url: string): string | null => trackerHealth(url).failure
 
 const TR = {
   ubuntu: [['https://torrent.ubuntu.com/announce'], ['https://ipv6.torrent.ubuntu.com/announce']],
@@ -557,6 +577,7 @@ export const TORRENTS: readonly TorrentSpec[] = [
   },
   {
     name: 'Elephants Dream',
+    shareLimitAction: 'EnableSuperSeeding',
     files: [
       ['Elephants Dream/ED_HD.avi', 854_537_054],
       ['Elephants Dream/ED_1024.avi', 436_731_904],
@@ -657,6 +678,7 @@ export const TORRENTS: readonly TorrentSpec[] = [
   },
   {
     name: 'Spring - Blender Open Movie',
+    shareLimitsMode: 'MatchAll',
     files: [
       ['Spring - Blender Open Movie/spring_2160p.mp4', 1_885_376_142],
       ['Spring - Blender Open Movie/spring_1080p.mp4', 361_032_017],
@@ -767,14 +789,15 @@ export const TORRENTS: readonly TorrentSpec[] = [
   },
 ]
 
-export const CATEGORIES: readonly { name: string; savePath: string; downloadPath?: string | false }[] = [
+/** Categories; their share limits count from Web API 2.16.2 (5.3). */
+export const CATEGORIES: readonly ({ name: string; savePath: string; downloadPath?: string | false } & Partial<ShareLimits>)[] = [
   { name: 'Linux', savePath: '/downloads/Linux' },
   { name: 'Linux/Ubuntu', savePath: '' },
   { name: 'Linux/Debian', savePath: '/downloads/Linux/Debian', downloadPath: false },
   { name: 'BSD', savePath: '/downloads/BSD' },
   { name: 'Movies', savePath: '/media/Movies' },
   { name: 'Movies/Blender', savePath: '/media/Movies/Blender' },
-  { name: 'Music', savePath: '/media/Music' },
+  { name: 'Music', savePath: '/media/Music', ratioLimit: 10, shareLimitAction: 'Stop' },
   { name: 'Datasets', savePath: '/data/datasets', downloadPath: '/downloads/incomplete' },
   { name: 'Archive', savePath: '/mnt/nas/archive' },
 ]

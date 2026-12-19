@@ -1,6 +1,7 @@
 import type { Torrent, TorrentProperties } from '~/api/types'
 import { t, type DictKey } from '~/i18n'
 import { formatDateTime, formatEta, formatDuration, formatLimit, formatRatio, formatSize, formatSpeed, type DurationLabels } from '~/lib/format'
+import { isChecking, isErrored, isStopped } from '~/lib/torrent'
 
 /** One label / value pair of the General tab. */
 export interface InfoRow {
@@ -96,7 +97,8 @@ export function infoRows(src: GeneralSource): InfoRow[] {
   const p = src.props
   const tor = src.torrent
   const size = first(tor?.total_size, p?.total_size)
-  const priv = tor?.private ?? p?.is_private ?? p?.isPrivate
+  // Unknown until the metadata is in (5.x sends `private: null` then, and the old `is_private` as false).
+  const priv = tor?.has_metadata === false ? undefined : (tor?.private ?? p?.is_private ?? p?.isPrivate)
   const pieces =
     p && p.pieces_num > 0
       ? t('details.pieces_value', { n: p.pieces_num, size: formatSize(p.piece_size), have: Math.max(0, p.pieces_have) })
@@ -166,4 +168,14 @@ export function linkify(text: string): Segment[] {
   }
   if (at < text.length) out.push({ text: text.slice(at) })
   return out
+}
+
+/**
+ * Whether the availability bar is worth showing, as qBittorrent's WebUI decides: a torrent with metadata that is still
+ * incomplete and running (not stopped, queued, checking or in error).
+ */
+export function showsAvailability(tor: Pick<Torrent, 'state' | 'progress' | 'has_metadata'> | undefined): boolean {
+  if (!tor || tor.has_metadata === false || !(tor.progress < 1)) return false
+  const s = tor.state
+  return !isStopped(s) && s !== 'queuedDL' && s !== 'queuedUP' && !isChecking(s) && !isErrored(s)
 }

@@ -10,7 +10,8 @@ import { receiveMetadata } from './factory'
 import { wave } from './random'
 import { autoDownload } from './rss'
 import type { World } from './state'
-import { distribute, isComplete, isRunning, ratioOf, wantedDone, wantedSize } from './torrent'
+import { distribute, isComplete, isRunning, ratioOf, resetTrackers, wantedDone, wantedSize } from './torrent'
+import { API_SHARE_ACTION, atLeast } from './version'
 
 /** Largest integration step (s); a long gap is walked in at most MAX_STEPS steps. */
 const STEP = 5
@@ -45,7 +46,7 @@ function settle(w: World, now: number): void {
   syncQueue(w)
   applyQueue(w)
   for (const t of w.torrents.values()) {
-    if (isRunning(t)) continue
+    if (isRunning(t) && !w.sessionPaused) continue
     t.dlspeed = 0
     t.upspeed = 0
     t.live.clear()
@@ -56,9 +57,14 @@ function step(w: World, now: number, h: number): void {
   settle(w, now)
   transfer(w, now, h)
   for (const t of [...w.torrents.values()]) {
-    if (isRunning(t) && t.trackers.length && now >= t.nextAnnounce) {
-      t.nextAnnounce = now + 1800 + (t.seed % 300)
-      for (const tr of t.trackers) tr.updatingUntil = now + 1.5
+    // A paused session announces nothing.
+    if (isRunning(t) && !w.sessionPaused) {
+      if (t.trackers.length && now >= t.nextAnnounce) {
+        t.nextAnnounce = now + 1800 + (t.seed % 300)
+        for (const tr of t.trackers) tr.updatingUntil = now + 1.5
+      }
+      // A finished announce: the tracker has answered (or failed) at least once.
+      for (const tr of t.trackers) if (now >= tr.updatingUntil) tr.contacted = true
     }
     shareLimits(w, t, now)
   }
@@ -177,14 +183,15 @@ function transfer(w: World, now: number, h: number): void {
   const perTorrent = prefNum(w.prefs, 'max_connec_per_torrent', 100)
   const off = w.peerSourcesOff()
   const flows: Flow[] = []
+  const i2p = prefBool(w.prefs, 'i2p_enabled')
   for (const t of w.torrents.values()) {
-    if (!isRunning(t)) {
+    if (!isRunning(t) || w.sessionPaused) {
       t.dlspeed = 0
       t.upspeed = 0
       t.live.clear()
       continue
     }
-    const peers = connectedPeers(t, now, perTorrent < 0 ? 500 : perTorrent, w.banned, off)
+    const peers = connectedPeers(t, now, perTorrent < 0 ? 500 : perTorrent, w.banned, off, i2p)
     const complete = isComplete(t)
     const want = wantedSize(t)
     const ours = want > 0 ? wantedDone(t) / want : 1
@@ -267,34 +274,54 @@ function transfer(w: World, now: number, h: number): void {
   }
 }
 
-/** Ratio, seeding time and inactive seeding time limits (the torrent's own, or the global ones), and their action. */
+/**
+ * Ratio, seeding time and inactive seeding time limits in force (the torrent's own, else its category's, else the
+ * global ones), any or all of them by the mode, and their action — SessionImpl::processTorrentShareLimits. Forced
+ * torrents are left alone.
+ */
 function shareLimits(w: World, t: MockTorrent, now: number): void {
-  if (!isComplete(t) || t.mode === 'stopped' || t.op || t.error || t.missing) return
-  const global = (own: number, enabled: string, key: string) => (own === -2 ? (prefBool(w.prefs, enabled) ? prefNum(w.prefs, key, -1) : -1) : own)
-  const ratio = global(t.ratioLimit, 'max_ratio_enabled', 'max_ratio')
-  const seeding = global(t.seedingTimeLimit, 'max_seeding_time_enabled', 'max_seeding_time')
-  const inactive = global(t.inactiveSeedingTimeLimit, 'max_inactive_seeding_time_enabled', 'max_inactive_seeding_time')
-  const reason =
-    ratio >= 0 && ratioOf(t) >= ratio
-      ? 'ratio'
-      : seeding >= 0 && t.seedingTime / 60 >= seeding
-        ? 'seeding time'
-        : inactive >= 0 && t.inactiveFor / 60 >= inactive
-          ? 'inactive seeding time'
-          : null
-  if (!reason) return
-  const act = prefNum(w.prefs, 'max_ratio_act', 0)
+  if (!isComplete(t) || t.mode !== 'auto' || t.op || t.error || t.missing) return
+  const l = w.effectiveShareLimits(t)
+  if (l.ratioLimit < 0 && l.seedingTimeLimit < 0 && l.inactiveSeedingTimeLimit < 0) return
+  const hit = {
+    ratio: l.ratioLimit >= 0 && ratioOf(t) >= l.ratioLimit,
+    seeding: l.seedingTimeLimit >= 0 && t.seedingTime / 60 >= l.seedingTimeLimit,
+    inactive: l.inactiveSeedingTimeLimit >= 0 && t.inactiveFor / 60 >= l.inactiveSeedingTimeLimit,
+  }
+  const all = (l.ratioLimit < 0 || hit.ratio) && (l.seedingTimeLimit < 0 || hit.seeding) && (l.inactiveSeedingTimeLimit < 0 || hit.inactive)
+  const reached = l.shareLimitsMode === 'MatchAll' ? all : hit.ratio || hit.seeding || hit.inactive
+  if (!reached) return
   const at = now * 1000
-  if (act === 1 || act === 3) {
-    w.log(1, `Torrent reached the share limit (${reason}). Removing torrent. Torrent: "${t.name}"`, at)
-    w.remove(t.hash, act === 3)
-  } else if (act === 2) {
+  const act = l.shareLimitAction
+  if (!atLeast(w.profile, API_SHARE_ACTION)) {
+    // The 5.0 wording.
+    const reason = hit.ratio ? 'ratio' : hit.seeding ? 'seeding time' : 'inactive seeding time'
+    const what = act === 'Remove' || act === 'RemoveWithContent' ? 'Removing torrent' : act === 'EnableSuperSeeding' ? 'Enabling super seeding' : 'Stopping torrent'
+    if (act !== 'EnableSuperSeeding' || !t.superSeeding) w.log(1, `Torrent reached the share limit (${reason}). ${what}. Torrent: "${t.name}"`, at)
+  }
+  const why =
+    l.shareLimitsMode === 'MatchAll'
+      ? 'Torrent reached the share limit(s).'
+      : hit.ratio
+        ? 'Torrent reached the share ratio limit.'
+        : hit.seeding
+          ? 'Torrent reached the seeding time limit.'
+          : 'Torrent reached the inactive seeding time limit.'
+  const say = (what: string) => {
+    if (atLeast(w.profile, API_SHARE_ACTION)) w.log(1, `${why} ${what} Torrent: "${t.name}".`, at)
+  }
+  if (act === 'Remove' || act === 'RemoveWithContent') {
+    say(act === 'Remove' ? 'Removing torrent.' : 'Removing torrent and deleting its content.')
+    w.remove(t.hash, act === 'RemoveWithContent')
+  } else if (act === 'EnableSuperSeeding') {
     if (!t.superSeeding) {
       t.superSeeding = true
-      w.log(1, `Torrent reached the share limit (${reason}). Enabling super seeding. Torrent: "${t.name}"`, at)
+      say('Super seeding enabled.')
     }
   } else {
     t.mode = 'stopped'
-    w.log(1, `Torrent reached the share limit (${reason}). Stopping torrent. Torrent: "${t.name}"`, at)
+    t.live.clear()
+    resetTrackers(t)
+    say('Torrent stopped.')
   }
 }

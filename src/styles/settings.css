@@ -140,6 +140,15 @@
   line-height: 1.4;
 }
 
+/* The API key: the masked key, read-only like the fetched tracker list, with its copy button. */
+.st-apikey {
+  max-width: 480px;
+}
+.st-apikey > .input {
+  background: var(--panel);
+  letter-spacing: 0.02em;
+}
+
 /* Save bar */
 .st-bar .st-pending {
   margin: 0 0 0 4px;

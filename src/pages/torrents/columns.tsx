@@ -1,4 +1,5 @@
 import type { JSX } from 'solid-js'
+import type { ShareLimitAction, ShareLimitsMode, Torrent } from '~/api/types'
 import { t, type DictKey } from '~/i18n'
 import {
   formatDate,
@@ -47,6 +48,36 @@ const ratioLimit = (v: number | undefined): string => {
   return v.toFixed(2)
 }
 const durationText = (s: number | undefined): string => (s === undefined || s < 0 ? '—' : formatDuration(s, durationLabels()))
+
+const MODE_LABEL: Record<ShareLimitsMode, DictKey> = {
+  Default: 'torrents.share_default',
+  MatchAny: 'torrents.share_mode_any',
+  MatchAll: 'torrents.share_mode_all',
+}
+const ACTION_LABEL: Record<ShareLimitAction, DictKey> = {
+  Default: 'torrents.share_default',
+  Stop: 'torrents.share_action_stop',
+  Remove: 'torrents.share_action_remove',
+  RemoveWithContent: 'torrents.share_action_remove_content',
+  EnableSuperSeeding: 'torrents.share_action_super_seeding',
+}
+/** A share limit setting in words; a value this version does not know shows as the server sent it. */
+export const shareModeText = (v: ShareLimitsMode | undefined): string => (v ? (MODE_LABEL[v] ? t(MODE_LABEL[v]) : v) : '—')
+export const shareActionText = (v: ShareLimitAction | undefined): string => (v ? (ACTION_LABEL[v] ? t(ACTION_LABEL[v]) : v) : '—')
+
+/**
+ * Columns of fields only newer servers send: popularity (Web API 2.11), the share limit action (2.12) and mode (2.15.3).
+ * The ones the torrents do not carry (`sample`: any torrent, they all have the same fields) are not offered.
+ */
+const OPTIONAL_FIELD = {
+  popularity: 'popularity',
+  share_limits_mode: 'share_limits_mode',
+  share_limit_action: 'share_limit_action',
+} as const satisfies Partial<Record<ColumnId, keyof Torrent>>
+
+export function missingColumns(sample: Torrent | undefined): ColumnId[] {
+  return (Object.keys(OPTIONAL_FIELD) as (keyof typeof OPTIONAL_FIELD)[]).filter((id) => sample?.[OPTIONAL_FIELD[id]] === undefined)
+}
 
 /** "5分 前": time since the torrent last moved data. */
 function Ago(props: { hash: string; now: () => number }) {
@@ -99,6 +130,13 @@ function specs(now: () => number): Record<ColumnId, Spec> {
     save_path: { width: 200, muted: true, render: (h) => <>{tor(h)?.save_path ?? ''}</>, title: (h) => tor(h)?.save_path || undefined },
     completed: { width: 92, align: 'right', muted: true, descFirst: true, render: size((h) => tor(h)?.completed) },
     ratio_limit: { width: 84, align: 'right', muted: true, render: (h) => <>{ratioLimit(tor(h)?.ratio_limit)}</> },
+    share_limits_mode: { width: 110, muted: true, render: (h) => <>{shareModeText(tor(h)?.share_limits_mode)}</> },
+    share_limit_action: {
+      width: 130,
+      muted: true,
+      render: (h) => <>{shareActionText(tor(h)?.share_limit_action)}</>,
+      title: (h) => (tor(h)?.share_limit_action ? shareActionText(tor(h)!.share_limit_action) : undefined),
+    },
     seen_complete: { width: 142, muted: true, descFirst: true, render: date((h) => tor(h)?.seen_complete) },
     last_activity: {
       width: 110,
